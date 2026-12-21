@@ -174,7 +174,7 @@ function midnight(year: number, monthIndex: number, day: number, timeZone: strin
   return guess - offsetAt(first, timeZone);
 }
 
-function localDay(now: Date, timeZone: string) {
+export function localDay(now: Date, timeZone: string) {
   const [year, month, day] = new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',

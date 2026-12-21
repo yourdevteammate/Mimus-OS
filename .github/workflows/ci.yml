@@ -34,8 +34,10 @@ jobs:
             exit 1
           fi
           echo "::add-mask::$SECRET_KEY"
+          echo "::add-mask::$JWT_SECRET"
           echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$PUBLISHABLE_KEY" >> "$GITHUB_ENV"
           echo "SUPABASE_SECRET_KEY=$SECRET_KEY" >> "$GITHUB_ENV"
+          echo "SUPABASE_JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
 
       - run: npm run lint
       - run: npm run format

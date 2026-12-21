@@ -132,6 +132,16 @@ insert into ai_day_summaries (workspace_id, user_id, day, summary) values
   ('b3000000-0000-0000-0000-000000000001', 'b1000000-0000-0000-0000-000000000001',
    current_date, 'B secret day');
 
+insert into brief_settings (workspace_id, user_id, instructions) values
+  ('b3000000-0000-0000-0000-000000000001', 'b1000000-0000-0000-0000-000000000001', 'B secret instructions');
+
+insert into brief_reports (workspace_id, user_id, kind, day) values
+  ('b3000000-0000-0000-0000-000000000001', 'b1000000-0000-0000-0000-000000000001', 'morning', current_date);
+
+insert into brief_items (workspace_id, user_id, thread_key, tier, heading, counterparty, status_line, ball) values
+  ('b3000000-0000-0000-0000-000000000001', 'b1000000-0000-0000-0000-000000000001',
+   'email:b', 'today', 'Other', 'B customer', 'B secret status', 'me');
+
 insert into accounting_records (workspace_id, connected_account_id, entity, provider_id, number, balance) values
   ('b3000000-0000-0000-0000-000000000001', 'b5000000-0000-0000-0000-000000000003', 'Invoice', 'b-inv-1', 'B-1042', 999);
 

@@ -181,7 +181,6 @@ Still open:
 - Live testing with the repo owner's `OPENAI_API_KEY` (the API is mocked in every test).
 - Real `plans.ai_spend_cap_usd` numbers (the cap is per calendar month, UTC).
 - Bring-your-own-key (an encrypted per-workspace key).
-- The server-minted JWT for background (no-session) AI runs, deferred to M6's morning brief, its first consumer.
 
 Plan of record:
 

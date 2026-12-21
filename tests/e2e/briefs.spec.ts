@@ -58,7 +58,7 @@ test('an owner turns the brief on, reads a report and ignores an item', async ({
   const item = {
     thread_key: 'email:e2e',
     tier: 'today',
-    heading: 'PHC',
+    heading: 'Clients',
     counterparty: 'Sam at Client',
     status_line: 'Asked for the lease on Dec 20.',
     ball: 'me',

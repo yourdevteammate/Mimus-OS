@@ -5,6 +5,7 @@ type ButtonProps = {
   disabled?: boolean;
   onClick?: () => void;
   className?: string;
+  'aria-label'?: string;
   children: React.ReactNode;
 };
 
@@ -27,6 +28,7 @@ export function Button({
   disabled,
   onClick,
   className = '',
+  'aria-label': ariaLabel,
   children,
 }: ButtonProps) {
   return (
@@ -34,6 +36,7 @@ export function Button({
       type={type}
       disabled={disabled}
       onClick={onClick}
+      aria-label={ariaLabel}
       className={`rounded-md font-medium transition-colors disabled:opacity-50 ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
     >
       {children}

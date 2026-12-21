@@ -4,6 +4,7 @@
     { "path": "/api/cron/renew-watches", "schedule": "0 6 * * *" },
     { "path": "/api/cron/resume-backfills", "schedule": "30 6 * * *" },
     { "path": "/api/cron/embed-content", "schedule": "45 6 * * *" },
+    { "path": "/api/cron/poll-google", "schedule": "50 6 * * *" },
     { "path": "/api/cron/poll-calendly", "schedule": "0 7 * * *" },
     { "path": "/api/cron/poll-quickbooks", "schedule": "15 7 * * *" },
     { "path": "/api/cron/poll-stripe", "schedule": "30 7 * * *" },

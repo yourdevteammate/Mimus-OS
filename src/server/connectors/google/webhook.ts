@@ -87,7 +87,7 @@ export function decodePubSubMessage(envelope: PubSubPushEnvelope): GmailPushNoti
 // watch was only just registered and hasn't been renewed), there is
 // nothing to diff against -- just adopt the new historyId as the
 // baseline, matching how registerGmailWatch seeds it initially.
-async function syncGmailHistory(
+export async function syncGmailHistory(
   connectedAccountId: string,
   workspaceId: string,
   newHistoryId: string,

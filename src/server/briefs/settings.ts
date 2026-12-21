@@ -5,22 +5,28 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export interface BriefPreferences {
   morningEnabled: boolean;
   morningTime: string;
+  middayEnabled: boolean;
+  middayTime: string;
   eodEnabled: boolean;
   eodTime: string;
   // What the owner sees: their own text, or the default if never edited.
   instructions: string;
   morningSourcesOff: string[];
+  middaySourcesOff: string[];
   eodSourcesOff: string[];
 }
 
-// The same defaults as the columns in migrations 0040 and 0042.
+// The same defaults as the columns in migrations 0040, 0042 and 0043.
 export const DEFAULT_BRIEF_PREFERENCES: BriefPreferences = {
   morningEnabled: false,
   morningTime: '06:00',
+  middayEnabled: false,
+  middayTime: '12:30',
   eodEnabled: false,
   eodTime: '17:00',
   instructions: DEFAULT_INSTRUCTIONS,
   morningSourcesOff: [],
+  middaySourcesOff: [],
   eodSourcesOff: [],
 };
 
@@ -45,10 +51,13 @@ export async function loadBriefPreferences(
   return {
     morningEnabled: data.morning_enabled,
     morningTime: data.morning_time.slice(0, 5),
+    middayEnabled: data.midday_enabled,
+    middayTime: data.midday_time.slice(0, 5),
     eodEnabled: data.eod_enabled,
     eodTime: data.eod_time.slice(0, 5),
     instructions: data.instructions || DEFAULT_INSTRUCTIONS,
     morningSourcesOff: data.morning_sources_off,
+    middaySourcesOff: data.midday_sources_off,
     eodSourcesOff: data.eod_sources_off,
   };
 }
@@ -60,7 +69,11 @@ export async function saveBriefPreferences(
   userId: string,
   preferences: BriefPreferences,
 ): Promise<void> {
-  if (!TIME.test(preferences.morningTime) || !TIME.test(preferences.eodTime)) {
+  if (
+    ![preferences.morningTime, preferences.middayTime, preferences.eodTime].every((time) =>
+      TIME.test(time),
+    )
+  ) {
     throw new BriefSettingsError('Each report needs a time.');
   }
   if (preferences.instructions.length > MAX_INSTRUCTIONS) {
@@ -75,11 +88,14 @@ export async function saveBriefPreferences(
       user_id: userId,
       morning_enabled: preferences.morningEnabled,
       morning_time: preferences.morningTime,
+      midday_enabled: preferences.middayEnabled,
+      midday_time: preferences.middayTime,
       eod_enabled: preferences.eodEnabled,
       eod_time: preferences.eodTime,
       // Stored empty while unedited, so it follows later default texts.
       instructions: instructions === DEFAULT_INSTRUCTIONS ? '' : instructions,
       morning_sources_off: [...new Set(preferences.morningSourcesOff)],
+      midday_sources_off: [...new Set(preferences.middaySourcesOff)],
       eod_sources_off: [...new Set(preferences.eodSourcesOff)],
       updated_at: new Date().toISOString(),
     })
@@ -102,6 +118,7 @@ async function checkSources(
   const connected = new Set((data ?? []).map(sourceKey));
   for (const [kind, name, enabled, off] of [
     ['morning', 'Morning brief', preferences.morningEnabled, preferences.morningSourcesOff],
+    ['midday', 'Midday digest', preferences.middayEnabled, preferences.middaySourcesOff],
     ['eod', 'EOD digest', preferences.eodEnabled, preferences.eodSourcesOff],
   ] as const) {
     if (off.some((key) => !SOURCES.some((source) => source.key === key))) {

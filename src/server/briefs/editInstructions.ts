@@ -62,7 +62,7 @@ const EDIT_INSTRUCTIONS: AiToolDefinition = {
 };
 
 const SYSTEM = [
-  'You edit the instructions an assistant follows when it writes the owner’s Morning brief and EOD digest. Call edit_instructions once.',
+  'You edit the instructions an assistant follows when it writes the owner’s Morning brief, Midday digest and EOD digest. Call edit_instructions once.',
   'Make only the change the owner asks for, with the smallest edits that do it, and leave everything else exactly as it is. Match the style of the text around it. If a rule in one place contradicts the change, edit that too.',
   'You have no other job and no other information. If the request is not about changing these instructions, set unrelated to true and make no edits.',
 ].join('\n\n');

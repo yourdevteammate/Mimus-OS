@@ -61,6 +61,9 @@ describe('brief settings and item status', () => {
       eod_sources_off: [],
       morning_time: '06:00:00',
       eod_time: '17:00:00',
+      midday_enabled: false,
+      midday_time: '12:30:00',
+      midday_sources_off: [],
     });
   });
 
@@ -92,6 +95,25 @@ describe('brief settings and item status', () => {
       'EOD digest needs at least one source',
     );
     await save(owner, fx.owner.id, off);
+    await expect(
+      save(owner, fx.owner.id, { middayEnabled: true, middaySourcesOff: ['google/email'] }),
+    ).rejects.toThrow('Midday digest needs at least one source');
+  });
+
+  it('saves the midday digest like the other two', async () => {
+    await save(owner, fx.owner.id, {
+      middayEnabled: true,
+      middayTime: '13:15',
+      middaySourcesOff: ['slack/slack'],
+    });
+    expect(await loadBriefPreferences(owner, fx.workspaceId, fx.owner.id)).toMatchObject({
+      middayEnabled: true,
+      middayTime: '13:15',
+      middaySourcesOff: ['slack/slack'],
+    });
+    await expect(save(owner, fx.owner.id, { middayTime: '12:60' })).rejects.toThrow(
+      'needs a time',
+    );
   });
 
   it('refuses a bad time, and the database refuses a member', async () => {

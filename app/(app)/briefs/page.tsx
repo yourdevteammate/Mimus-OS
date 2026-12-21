@@ -13,6 +13,7 @@ type SearchParams = Promise<{ kind?: string | string[]; day?: string | string[] 
 
 const KINDS: { kind: BriefKind; label: string }[] = [
   { kind: 'morning', label: 'Morning brief' },
+  { kind: 'midday', label: 'Midday digest' },
   { kind: 'eod', label: 'EOD digest' },
 ];
 
@@ -92,7 +93,7 @@ async function BriefsContent({ searchParamsPromise }: { searchParamsPromise: Sea
       ) : (
         <EmptyStateCard
           title="No reports yet"
-          body="Choose when Mimus writes your Morning brief and EOD digest. Each one sorts your email, calls, Slack mentions and Stripe by what needs you."
+          body="Choose when Mimus writes your Morning brief, Midday digest and EOD digest. Each one sorts your email, calls, Slack mentions and Stripe by what needs you."
           action={{ href: '/settings/briefs', label: 'Set up briefs' }}
         />
       )}

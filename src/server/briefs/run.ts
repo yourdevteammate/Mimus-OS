@@ -76,14 +76,13 @@ async function writeAsOwner(
 ) {
   const { data } = await supabase
     .from('brief_settings')
-    .select('instructions, morning_sources_off, eod_sources_off')
+    .select('instructions, morning_sources_off, midday_sources_off, eod_sources_off')
     .eq('workspace_id', run.workspace_id)
     .eq('user_id', run.user_id)
     .single()
     .throwOnError();
   const settings = data as BriefSettings;
-  const sourcesOff =
-    run.kind === 'morning' ? settings.morning_sources_off : settings.eod_sources_off;
+  const sourcesOff = settings[`${run.kind}_sources_off`];
   const coverage = await refresh(run, sourcesOff);
   const collected = await collect(supabase, run, sourcesOff, now);
 
@@ -110,7 +109,7 @@ async function writeAsOwner(
   await logAgentRequest({
     workspaceId: run.workspace_id,
     userId: run.user_id,
-    nature: run.kind === 'morning' ? 'morning_brief' : 'eod_digest',
+    nature: { morning: 'morning_brief', midday: 'midday_digest', eod: 'eod_digest' }[run.kind],
     priority: 'background',
     modelTier: tier,
     modelId: completion.modelId,

@@ -1,28 +1,36 @@
+import { createServiceClient } from '@/src/db/service';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { createHmac } from 'node:crypto';
 
-const TOKEN_LIFETIME_S = 10 * 60;
+// A client signed in as one user, for scheduled AI runs with nobody at the
+// browser: RLS applies exactly as if they had signed in. Never use the
+// service client for AI content reads (see PLAN.md "The AI permission
+// boundary"). The caller ends the session with signOut({ scope: 'local' }).
+//
+// The service client issues the user's one-time sign-in code (nothing is
+// emailed) and it is redeemed here at once.
+// shortcut: a user has one code at a time, so two sign-ins in the same
+// instant can fail one of them; claim_due_briefs hands that run out again.
+export async function createClientAsUser(userId: string): Promise<SupabaseClient> {
+  const admin = createServiceClient().auth.admin;
+  const { data: found, error: userError } = await admin.getUserById(userId);
+  if (userError) throw userError;
+  if (!found.user.email) throw new Error(`User ${userId} has no email address`);
+  const { data: link, error: linkError } = await admin.generateLink({
+    type: 'magiclink',
+    email: found.user.email,
+  });
+  if (linkError) throw linkError;
 
-const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-
-// A client that acts as one user with no live session, for scheduled AI
-// runs: RLS applies exactly as if they had signed in. Never use the service
-// client for AI content reads (see PLAN.md "The AI permission boundary").
-export function createClientAsUser(userId: string): SupabaseClient {
-  const secret = process.env.SUPABASE_JWT_SECRET;
-  if (!secret) throw new Error('SUPABASE_JWT_SECRET is not configured');
-  const now = Math.floor(Date.now() / 1000);
-  const unsigned = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({
-    sub: userId,
-    role: 'authenticated',
-    aud: 'authenticated',
-    iat: now,
-    exp: now + TOKEN_LIFETIME_S,
-  })}`;
-  const token = `${unsigned}.${createHmac('sha256', secret).update(unsigned).digest('base64url')}`;
-  return createClient(
+  const client = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    { accessToken: async () => token },
+    { auth: { autoRefreshToken: false, persistSession: false } },
   );
+  const { data: session, error } = await client.auth.verifyOtp({
+    token_hash: link.properties.hashed_token,
+    type: 'magiclink',
+  });
+  if (error) throw error;
+  if (session.user?.id !== userId) throw new Error('Signed in as the wrong user');
+  return client;
 }

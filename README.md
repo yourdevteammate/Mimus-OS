@@ -45,7 +45,7 @@ Copy `.env.example` to `.env.local` and fill these in — all are server-only ex
 | `NEXT_PUBLIC_SUPABASE_URL`             | Everything                                          | `npx supabase status` (local) or your Supabase project's API settings (hosted)                                                                                  |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Everything                                          | Same as above                                                                                                                                                   |
 | `SUPABASE_SECRET_KEY`                  | Server-side admin writes (service role)             | Same as above — never expose this one to the browser                                                                                                            |
-| `SUPABASE_JWT_SECRET`                  | Morning brief and EOD digest                        | `JWT_SECRET` from `npx supabase status -o env` (local) or the project's legacy JWT secret (hosted) — server-only, as powerful as the key above                  |
+| `BRIEFS_CRON_SECRET`                   | Morning brief and EOD digest                        | Any long random string; the same value goes in that Supabase project's Vault (see "Morning brief and EOD digest" below)                                         |
 | `RESEND_API_KEY`                       | Teammate-invite emails only (**not** sign-in)       | [resend.com](https://resend.com) — a free account works; sandbox mode only delivers to your own account email until you verify a domain                         |
 | `RESEND_FROM_EMAIL`                    | Required in production, pairs with `RESEND_API_KEY` | A verified sender on your Resend domain; omit locally to use Resend's sandbox sender                                                                            |
 | `STRIPE_SECRET_KEY`                    | `/billing` checkout                                 | [dashboard.stripe.com](https://dashboard.stripe.com) test-mode API keys                                                                                         |
@@ -263,7 +263,7 @@ The app deploys to Vercel as a standard Next.js project against the `mimus-stagi
 
 ```sql
 select vault.create_secret('https://getmimus.io/api/cron/run-briefs', 'briefs_cron_url');
-select vault.create_secret('<that environment''s CRON_SECRET>', 'briefs_cron_secret');
+select vault.create_secret('<that environment''s BRIEFS_CRON_SECRET>', 'briefs_cron_secret');
 ```
 
 On dev, add `?x-vercel-protection-bypass=<secret>` to the URL. Each run refreshes the owner's accounts, gathers their data as that user (RLS applies), makes one model call that can only submit a report, and checks the result in code before saving it.

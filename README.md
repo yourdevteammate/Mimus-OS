@@ -45,6 +45,7 @@ Copy `.env.example` to `.env.local` and fill these in — all are server-only ex
 | `NEXT_PUBLIC_SUPABASE_URL`             | Everything                                          | `npx supabase status` (local) or your Supabase project's API settings (hosted)                                                                                  |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Everything                                          | Same as above                                                                                                                                                   |
 | `SUPABASE_SECRET_KEY`                  | Server-side admin writes (service role)             | Same as above — never expose this one to the browser                                                                                                            |
+| `SUPABASE_JWT_SECRET`                  | Morning brief and EOD digest                        | `JWT_SECRET` from `npx supabase status -o env` (local) or the project's legacy JWT secret (hosted) — server-only, as powerful as the key above                  |
 | `RESEND_API_KEY`                       | Teammate-invite emails only (**not** sign-in)       | [resend.com](https://resend.com) — a free account works; sandbox mode only delivers to your own account email until you verify a domain                         |
 | `RESEND_FROM_EMAIL`                    | Required in production, pairs with `RESEND_API_KEY` | A verified sender on your Resend domain; omit locally to use Resend's sandbox sender                                                                            |
 | `STRIPE_SECRET_KEY`                    | `/billing` checkout                                 | [dashboard.stripe.com](https://dashboard.stripe.com) test-mode API keys                                                                                         |
@@ -257,6 +258,15 @@ The app deploys to Vercel as a standard Next.js project against the `mimus-stagi
 | `/api/cron/embed-content`    | daily 06:45 | Embeds new and changed mail, Slack messages and events for Ask Mimus's semantic search. New connections are also embedded right after their import.                |
 | `/api/cron/poll-google`      | daily 06:50 | Catches up Google accounts: mail a push missed, and calendar changes (Calendar has no push here), so moved and cancelled meetings update.                          |
 | `/api/cron/poll-calendly`    | daily 07:00 | Re-syncs Calendly accounts without a webhook subscription (Calendly's Free plan has none), so new and cancelled bookings arrive.                                   |
+
+**Morning brief and EOD digest** (`src/server/briefs/`) run from Supabase instead, because each owner picks their own local time. Migration 0040 schedules a `pg_cron` job that calls `POST /api/cron/run-briefs` every five minutes. It does nothing until both Vault secrets exist, so run this once per hosted project:
+
+```sql
+select vault.create_secret('https://getmimus.io/api/cron/run-briefs', 'briefs_cron_url');
+select vault.create_secret('<that environment''s CRON_SECRET>', 'briefs_cron_secret');
+```
+
+On dev, add `?x-vercel-protection-bypass=<secret>` to the URL. Each run refreshes the owner's accounts, gathers their data as that user (RLS applies), makes one model call that can only submit a report, and checks the result in code before saving it.
 
 **Hobby vs Pro.** Hobby caps functions at 300 seconds and cron jobs at once a day, so on Hobby a large inbox finishes importing over a few days. On Hobby, Calendly bookings on a plan without webhooks also arrive only once a day. On Pro, change the `resume-backfills` and `poll-calendly` schedules to `*/15 * * * *` and raise `maxDuration` to 800 in their two `app/api/cron/*/route.ts` files and the four `app/api/connectors/*/callback/route.ts` files.
 

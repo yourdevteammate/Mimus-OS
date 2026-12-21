@@ -268,6 +268,8 @@ select vault.create_secret('<that environment''s BRIEFS_CRON_SECRET>', 'briefs_c
 
 On dev, add `?x-vercel-protection-bypass=<secret>` to the URL. Each run refreshes the owner's accounts, gathers their data as that user (RLS applies), makes one model call that can only submit a report, and checks the result in code before saving it.
 
+Each owner edits the instructions for both reports, and picks the sources for each, in **Settings → Briefs**. Owners who never edited them follow `src/server/briefs/defaultInstructions.ts`, which every customer can read, so keep real names out of it. The rules nobody can edit are in `prompt.ts`. "Change with AI" (`editInstructions.ts`) sees only that text and proposes find-and-replace edits; it saves nothing.
+
 **Hobby vs Pro.** Hobby caps functions at 300 seconds and cron jobs at once a day, so on Hobby a large inbox finishes importing over a few days. On Hobby, Calendly bookings on a plan without webhooks also arrive only once a day. On Pro, change the `resume-backfills` and `poll-calendly` schedules to `*/15 * * * *` and raise `maxDuration` to 800 in their two `app/api/cron/*/route.ts` files and the four `app/api/connectors/*/callback/route.ts` files.
 
 **Steps (repo owner):**

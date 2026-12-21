@@ -25,18 +25,36 @@ test('an owner turns the brief on, reads a report and ignores an item', async ({
 
   await page.goto('/briefs');
   await expect(page.getByText('No reports yet')).toBeVisible();
+  const mine = await membership(email);
+  await createServiceClient()
+    .from('connected_accounts')
+    .insert({
+      workspace_id: mine.workspace_id,
+      owner_user_id: mine.user_id,
+      provider: 'google',
+      account_type: 'calendar',
+    })
+    .throwOnError();
   await page.getByRole('link', { name: 'Set up briefs' }).click();
-  await page.getByRole('checkbox', { name: 'Morning brief' }).check();
+  await page.getByRole('checkbox', { name: 'Morning brief', exact: true }).check();
   await page.getByLabel('Morning brief time').fill('06:30');
-  await page.getByLabel(/Headings, one per line/).fill('PHC\nMAG 330');
+  // Connected sources start on; the rest can't be ticked.
+  const calendar = page.getByRole('checkbox', { name: 'Google Calendar in the EOD digest' });
+  await expect(calendar).toBeChecked();
+  await calendar.uncheck();
+  await expect(page.getByRole('checkbox', { name: 'Slack in the Morning brief' })).toBeDisabled();
+  const instructions = page.getByRole('textbox', { name: /^Instructions/ });
+  await expect(instructions).toHaveValue(/^RULES FOR BOTH REPORTS/);
+  await instructions.fill('Only mail from clients.');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
   await page.reload();
-  await expect(page.getByRole('checkbox', { name: 'Morning brief' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Morning brief', exact: true })).toBeChecked();
   await expect(page.getByLabel('Morning brief time')).toHaveValue('06:30');
+  await expect(calendar).not.toBeChecked();
+  await expect(instructions).toHaveValue('Only mail from clients.');
 
   const supabase = createServiceClient();
-  const mine = await membership(email);
   const item = {
     thread_key: 'email:e2e',
     tier: 'today',

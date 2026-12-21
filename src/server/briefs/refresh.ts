@@ -3,6 +3,7 @@ import { markNeedsReauthIfRevoked, isRevokedAuthError } from '@/src/server/conne
 import { getConnector } from '@/src/server/connectors/bootstrap';
 import { connectionIdentifier, connectionLabel } from '@/src/server/connectors/labels';
 import type { ConnectedAccountRow, Provider } from '@/src/server/connectors/types';
+import { sourceKey } from '@/src/server/briefs/sources';
 import type { BriefRun } from '@/src/server/briefs/types';
 
 // Slack arrives live, and Outlook has no poll: both are read as last synced.
@@ -21,6 +22,7 @@ type Account = ConnectedAccountRow & {
 // one line per account that wasn't fully read. One failure never stops a run.
 export async function refreshAccounts(
   run: Pick<BriefRun, 'workspace_id' | 'user_id'>,
+  sourcesOff: string[] = [],
   timeoutMs = REFRESH_TIMEOUT_MS,
 ): Promise<string[]> {
   const { data } = await createServiceClient()
@@ -31,8 +33,10 @@ export async function refreshAccounts(
     .neq('status', 'disconnected')
     .order('created_at')
     .throwOnError();
-  const accounts = ((data ?? []) as Account[]).filter((account) => READ.has(account.provider));
-  if (!accounts.length) return ['No accounts connected.'];
+  const accounts = ((data ?? []) as Account[]).filter(
+    (account) => READ.has(account.provider) && !sourcesOff.includes(sourceKey(account)),
+  );
+  if (!accounts.length) return ['No sources to read.'];
 
   const lines = await Promise.all(
     accounts.map(async (account) => {

@@ -56,12 +56,11 @@ async function writeReport(
     return;
   }
   const model = provider();
-  const coverage = await refresh(run);
 
   // From here on everything is read and written as the owner, under RLS.
   const supabase = await createClientAsUser(run.user_id);
   try {
-    await writeAsOwner(supabase, run, tier, model, coverage, now);
+    await writeAsOwner(supabase, run, tier, model, refresh, now);
   } finally {
     await supabase.auth.signOut({ scope: 'local' });
   }
@@ -72,18 +71,21 @@ async function writeAsOwner(
   run: BriefRun,
   tier: ModelTier,
   model: AiProvider,
-  coverage: string[],
+  refresh: typeof refreshAccounts,
   now: Date,
 ) {
   const { data } = await supabase
     .from('brief_settings')
-    .select('headings, skip_meetings, instructions')
+    .select('instructions, morning_sources_off, eod_sources_off')
     .eq('workspace_id', run.workspace_id)
     .eq('user_id', run.user_id)
     .single()
     .throwOnError();
   const settings = data as BriefSettings;
-  const collected = await collect(supabase, run, settings, now);
+  const sourcesOff =
+    run.kind === 'morning' ? settings.morning_sources_off : settings.eod_sources_off;
+  const coverage = await refresh(run, sourcesOff);
+  const collected = await collect(supabase, run, sourcesOff, now);
 
   const completion = await model.complete({
     tier,
@@ -98,7 +100,7 @@ async function writeAsOwner(
   try {
     const call = completion.content.find((block) => block.type === 'tool_use');
     if (completion.stopReason === 'max_tokens') throw new Error('The report was cut off');
-    report = validateReport(call?.input, { ...collected, headings: settings.headings });
+    report = validateReport(call?.input, collected);
   } catch (err) {
     invalid = err;
   }

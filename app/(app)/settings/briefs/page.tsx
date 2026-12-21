@@ -1,4 +1,5 @@
 import { loadBriefPreferences } from '@/src/server/briefs/settings';
+import { sourceKey } from '@/src/server/briefs/sources';
 import { loadSchedulingRules } from '@/src/server/scheduling/rules';
 import { getCurrentWorkspaceContext } from '@/src/server/workspaces/getCurrentWorkspaceContext';
 import Link from 'next/link';
@@ -14,7 +15,7 @@ export default function BriefSettingsPage() {
       <div>
         <h1 className="text-2xl font-semibold text-ink">Brief settings</h1>
         <p className="mt-1 text-sm text-ink-muted">
-          When a report is on, Mimus reads your connected accounts at that time each day and uses AI
+          When a report is on, Mimus reads the sources you choose at that time each day and uses AI
           to write it. Only you can see your reports. Mimus never sends anything from them.
         </p>
       </div>
@@ -37,9 +38,16 @@ async function BriefSettings() {
     );
   }
   const { supabase, workspaceId, userId } = context;
-  const [preferences, rules] = await Promise.all([
+  const [preferences, rules, { data: accounts }] = await Promise.all([
     loadBriefPreferences(supabase, workspaceId, userId),
     loadSchedulingRules(supabase, workspaceId, userId),
+    supabase
+      .from('connected_accounts')
+      .select('provider, account_type')
+      .eq('workspace_id', workspaceId)
+      .eq('owner_user_id', userId)
+      .neq('status', 'disconnected')
+      .throwOnError(),
   ]);
   return (
     <Card>
@@ -50,7 +58,7 @@ async function BriefSettings() {
         </Link>
         .
       </p>
-      <BriefsForm initial={preferences} />
+      <BriefsForm initial={preferences} connected={(accounts ?? []).map(sourceKey)} />
     </Card>
   );
 }

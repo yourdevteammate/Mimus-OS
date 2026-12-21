@@ -1,17 +1,12 @@
-import type {
-  BriefRun,
-  BriefSettings,
-  Candidate,
-  Meeting,
-  OpenItem,
-} from '@/src/server/briefs/types';
+import type { BriefRun, Candidate, Meeting, OpenItem } from '@/src/server/briefs/types';
 import { getTodayEvents, localDay, type TodayEvent } from '@/src/server/calendar/getTodayEvents';
+import { sourceKey } from '@/src/server/briefs/sources';
 import type { WorkspaceContext } from '@/src/server/workspaces/getCurrentWorkspaceContext';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Gathers everything a report may talk about, with plain queries under the
 // owner's own session and from their own accounts only. What isn't gathered
-// here the model never sees, so skipped meetings and ignored items are
+// here the model never sees, so ignored items and sources turned off are
 // dropped in this file, not by asking the model to leave them out.
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -66,6 +61,7 @@ const MESSAGE_COLUMNS =
 
 interface Account {
   id: string;
+  provider: string;
   account_type: string;
   external_account_id: string | null;
 }
@@ -87,7 +83,7 @@ const clip = (text: string | null, length: number) =>
 export async function collect(
   supabase: SupabaseClient,
   run: BriefRun,
-  settings: BriefSettings,
+  sourcesOff: string[],
   now: Date,
 ): Promise<Collected> {
   const context = {
@@ -95,11 +91,10 @@ export async function collect(
     userId: run.user_id,
     workspaceId: run.workspace_id,
   } as WorkspaceContext;
-  const [today, { data: accountRows }, { data: itemRows }] = await Promise.all([
-    getTodayEvents(context, now),
+  const [{ data: accountRows }, { data: itemRows }] = await Promise.all([
     supabase
       .from('connected_accounts')
-      .select('id, account_type, external_account_id')
+      .select('id, provider, account_type, external_account_id')
       .eq('workspace_id', run.workspace_id)
       .eq('owner_user_id', run.user_id)
       .neq('status', 'disconnected')
@@ -111,17 +106,24 @@ export async function collect(
       .eq('user_id', run.user_id)
       .throwOnError(),
   ]);
+  const connected = (accountRows ?? []) as Account[];
+  const accounts = connected.filter((account) => !sourcesOff.includes(sourceKey(account)));
+  const readIds = accounts.map((account) => account.id);
+  const today = await getTodayEvents(context, now, readIds);
   const { timeZone } = today;
   const { start, end } = localDay(now, timeZone);
-  const accounts = (accountRows ?? []) as Account[];
   const items = (itemRows ?? []) as (OpenItem & ItemState)[];
   const states = new Map<string, ItemState>(items.map((item) => [item.thread_key, item]));
-  const openItems = items.filter((item) => item.status === 'open');
+  const openItems = await withoutOffSources(
+    supabase,
+    items.filter((item) => item.status === 'open'),
+    connected.filter((account) => !accounts.includes(account)),
+  );
   const ofType = (type: string) => accounts.filter((account) => account.account_type === type);
   const notes: string[] = [];
 
   // Noon tomorrow, so a daylight-saving change can't land on the wrong day.
-  const tomorrow = await getTodayEvents(context, new Date(end + 12 * HOUR_MS));
+  const tomorrow = await getTodayEvents(context, new Date(end + 12 * HOUR_MS), readIds);
   const meetings = await toMeetings(supabase, today.events, tomorrow.events);
 
   const [emails, calls, slack, stripe, meetingContext] = await Promise.all([
@@ -129,14 +131,14 @@ export async function collect(
       since: new Date(now.getTime() - (run.kind === 'morning' ? 2 : 1) * DAY_MS),
       notes,
     }),
-    collectCalls(supabase, ofType('meetings'), states, settings.skip_meetings, {
+    collectCalls(supabase, ofType('meetings'), states, {
       since: new Date(run.kind === 'morning' ? start - DAY_MS : start),
     }),
     collectSlack(supabase, ofType('slack'), states, new Date(now.getTime() - DAY_MS)),
     run.kind === 'morning'
       ? collectStripe(supabase, run, ofType('payments'), states, now)
       : { candidates: [], pulse: null, mrr: null },
-    attendeeContext(supabase, accounts, [...today.events, ...tomorrow.events], settings, now),
+    attendeeContext(supabase, accounts, [...today.events, ...tomorrow.events], now),
   ]);
 
   const candidates = [...emails, ...calls, ...slack, ...stripe.candidates];
@@ -157,6 +159,35 @@ export async function collect(
     mrr: stripe.mrr,
     notes,
   };
+}
+
+// An open item from a source this report doesn't read stays on the list for
+// the other report; this one neither shows nor closes it.
+async function withoutOffSources<T extends OpenItem>(
+  supabase: SupabaseClient,
+  items: T[],
+  off: Account[],
+): Promise<T[]> {
+  if (!off.length) return items;
+  const offIds = new Set(off.map((account) => account.id));
+  const stripeOff = off.some((account) => account.provider === 'stripe');
+  // A call's key names its message, not its account.
+  const callId = (item: T) => item.thread_key.match(/^call:([^#]+)/)?.[1];
+  const calls = items.flatMap((item) => callId(item) ?? []);
+  const { data } = calls.length
+    ? await supabase
+        .from('messages')
+        .select('id')
+        .in('id', calls)
+        .in('connected_account_id', [...offIds])
+        .throwOnError()
+    : { data: [] };
+  const offCalls = new Set((data ?? []).map((row) => row.id as string));
+  return items.filter((item) => {
+    const [kind, accountId] = item.thread_key.split(':');
+    if (kind === 'stripe') return !stripeOff;
+    return !offIds.has(accountId) && !offCalls.has(callId(item) ?? '');
+  });
 }
 
 // Ignored never comes back. Done comes back only when the other side has
@@ -245,11 +276,6 @@ async function collectEmail(
   });
 }
 
-export function matchesSkipWord(words: string[], fields: (string | null | undefined)[]): boolean {
-  const text = fields.filter(Boolean).join(' ').toLowerCase();
-  return words.some((word) => word.trim() && text.includes(word.trim().toLowerCase()));
-}
-
 interface CallRow extends MessageRow {
   message_participants: {
     people: { email: string | null; display_name: string | null } | null;
@@ -259,19 +285,10 @@ interface CallRow extends MessageRow {
 const callSummary = (row: MessageRow) =>
   (row.body_text ?? row.snippet ?? '').split(/(?:^|\n\n)Transcript\n/)[0];
 
-const isSkippedCall = (row: CallRow, words: string[]) =>
-  matchesSkipWord(words, [
-    row.subject,
-    row.from_person?.email,
-    row.from_person?.display_name,
-    ...row.message_participants.flatMap(({ people }) => [people?.email, people?.display_name]),
-  ]);
-
 async function collectCalls(
   supabase: SupabaseClient,
   accounts: Account[],
   states: Map<string, ItemState>,
-  skipWords: string[],
   { since }: { since: Date },
 ): Promise<Candidate[]> {
   if (!accounts.length) return [];
@@ -293,7 +310,7 @@ async function collectCalls(
   return (data ?? []).flatMap((row): Candidate[] => {
     const ref = `call:${row.id}`;
     const summary = callSummary(row);
-    if (listed.has(ref) || !summary.trim() || isSkippedCall(row, skipWords)) return [];
+    if (listed.has(ref) || !summary.trim()) return [];
     return [
       {
         ref,
@@ -590,7 +607,6 @@ async function attendeeContext(
   supabase: SupabaseClient,
   accounts: Account[],
   events: TodayEvent[],
-  settings: BriefSettings,
   now: Date,
 ): Promise<Record<string, unknown[]>> {
   const own = new Set(
@@ -648,17 +664,13 @@ async function attendeeContext(
           )
           .gte('sent_at', since)
           .order('sent_at', { ascending: false })
-          .limit(6)
+          .limit(3)
           .returns<(CallRow & { connected_accounts: { account_type: string } })[]>()
           .throwOnError();
-        const rows = (data ?? []).filter(
-          (row) =>
-            row.connected_accounts.account_type !== 'meetings' ||
-            !isSkippedCall(row, settings.skip_meetings),
-        );
+        const rows = data ?? [];
         return [
           email,
-          rows.slice(0, 3).map((row) => ({
+          rows.map((row) => ({
             with: email,
             source: row.connected_accounts.account_type === 'meetings' ? 'call' : 'email',
             date: row.sent_at,

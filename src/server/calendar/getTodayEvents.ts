@@ -39,6 +39,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export async function getTodayEvents(
   context: WorkspaceContext,
   now: Date = new Date(),
+  // Only these accounts' events; all of the user's own when omitted.
+  accountIds?: string[],
 ): Promise<TodayEvents> {
   const { supabase, workspaceId, userId } = context;
 
@@ -66,7 +68,7 @@ export async function getTodayEvents(
   const { start, end, date } = localDay(now, timeZone);
   // A day either side, so all-day events (stored at UTC midnight) are
   // fetched whichever side of UTC the user is on; filtered precisely below.
-  const { data, error } = await supabase
+  let query = supabase
     .from('events')
     .select(
       'id, title, location, starts_at, ends_at, all_day, status, raw, connected_accounts!inner(owner_user_id), event_attendees(people(display_name, email))',
@@ -74,9 +76,9 @@ export async function getTodayEvents(
     .eq('workspace_id', workspaceId)
     .eq('connected_accounts.owner_user_id', userId)
     .lt('starts_at', new Date(end + DAY_MS).toISOString())
-    .gt('ends_at', new Date(start - DAY_MS).toISOString())
-    .order('starts_at')
-    .returns<EventRow[]>();
+    .gt('ends_at', new Date(start - DAY_MS).toISOString());
+  if (accountIds) query = query.in('connected_account_id', accountIds);
+  const { data, error } = await query.order('starts_at').returns<EventRow[]>();
   if (error) throw error;
 
   const byKey = new Map<string, TodayEvent>();

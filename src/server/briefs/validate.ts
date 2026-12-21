@@ -10,8 +10,9 @@ import {
 // The model's report, checked by code. Anything it says about a source it
 // wasn't given is dropped, and the limits hold whatever it returns.
 
-const MAX_CALL_ITEMS = 8;
-export const FALLBACK_HEADING = 'Other';
+// A safety limit; the owner's instructions set the real number.
+const MAX_CALL_ITEMS = 40;
+const FALLBACK_HEADING = 'Other';
 
 type Raw = Record<string, unknown>;
 export type DraftItem = Omit<ReportItem, 'id'>;
@@ -41,16 +42,20 @@ export function validateReport(
     candidates,
     openItems,
     meetings,
-    headings,
-  }: { candidates: Candidate[]; openItems: OpenItem[]; meetings: Meeting[]; headings: string[] },
+  }: { candidates: Candidate[]; openItems: OpenItem[]; meetings: Meeting[] },
 ): ValidReport {
   if (!isRecord(input) || !Array.isArray(input.items))
     throw new Error('The model returned no report');
   const byRef = new Map(candidates.map((candidate) => [candidate.ref, candidate]));
   const open = new Map(openItems.map((item) => [item.thread_key, item]));
-  const heading = (value: unknown) =>
-    headings.find((name) => name.toLowerCase() === text(value, 200).toLowerCase()) ??
-    FALLBACK_HEADING;
+  // One spelling per heading, the first one used.
+  const headings = new Map<string, string>();
+  const heading = (value: unknown) => {
+    const name = text(value, 100) || FALLBACK_HEADING;
+    const key = name.toLowerCase();
+    if (!headings.has(key)) headings.set(key, name);
+    return headings.get(key)!;
+  };
 
   const items: DraftItem[] = [];
   const used = new Set<string>();
@@ -114,11 +119,19 @@ export function validateReport(
     });
   }
 
-  const order = [...headings, FALLBACK_HEADING];
+  // The model lists headings in the owner's order, so keep the order they
+  // first appear in within a tier; "Other" goes last.
+  const place = (item: DraftItem) =>
+    item.heading === FALLBACK_HEADING
+      ? Infinity
+      : items.findIndex((other) => other.tier === item.tier && other.heading === item.heading);
+  const places = new Map(items.map((item) => [item, place(item)]));
   items.sort(
     (a, b) =>
       TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) ||
-      order.indexOf(a.heading) - order.indexOf(b.heading),
+      // Two infinities subtract to NaN, which is falsy.
+      places.get(a)! - places.get(b)! ||
+      0,
   );
 
   const notes = new Map(list(input.meetings).map((raw) => [text(raw.eventId, 100), raw]));

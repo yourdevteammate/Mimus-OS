@@ -13,9 +13,11 @@ export interface BriefRun {
 }
 
 export interface BriefSettings {
-  headings: string[];
-  skip_meetings: string[];
+  // Empty: the default text (defaultInstructions.ts).
   instructions: string;
+  // Source keys (sources.ts) each report leaves out.
+  morning_sources_off: string[];
+  eod_sources_off: string[];
 }
 
 // Something the model may write an item about. `ref` is the item's

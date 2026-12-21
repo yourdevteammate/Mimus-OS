@@ -1,6 +1,11 @@
 'use server';
 
 import {
+  editInstructions,
+  InstructionEditError,
+  type InstructionProposal,
+} from '@/src/server/briefs/editInstructions';
+import {
   BriefSettingsError,
   saveBriefPreferences,
   type BriefPreferences,
@@ -21,4 +26,22 @@ export async function saveBriefs(preferences: BriefPreferences): Promise<{ error
   }
   revalidatePath('/settings/briefs');
   return { error: null };
+}
+
+// Returns a proposed change for the owner to accept; saves nothing.
+export async function proposeInstructions(
+  instructions: string,
+  request: string,
+): Promise<{ proposal: InstructionProposal | null; error: string | null }> {
+  const context = await getCurrentWorkspaceContext();
+  if (!context) return { proposal: null, error: 'You need to be signed in.' };
+  if (context.role !== 'owner') {
+    return { proposal: null, error: 'Only workspace owners get briefs.' };
+  }
+  try {
+    return { proposal: await editInstructions(context, { instructions, request }), error: null };
+  } catch (error) {
+    if (error instanceof InstructionEditError) return { proposal: null, error: error.message };
+    throw error;
+  }
 }

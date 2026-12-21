@@ -1,5 +1,6 @@
 import { createServiceClient } from '@/src/db/service';
 import { getReport, listReports, setItemStatus } from '@/src/server/briefs/reports';
+import { DEFAULT_INSTRUCTIONS } from '@/src/server/briefs/defaultInstructions';
 import {
   DEFAULT_BRIEF_PREFERENCES,
   loadBriefPreferences,
@@ -27,22 +28,23 @@ describe('brief settings and item status', () => {
       ...changes,
     });
 
-  it('is off by default, saves an owner’s choices, and tidies the lists', async () => {
+  it('is off by default, and saves an owner’s choices', async () => {
     expect(await loadBriefPreferences(owner, fx.workspaceId, fx.owner.id)).toEqual(
       DEFAULT_BRIEF_PREFERENCES,
     );
     await save(owner, fx.owner.id, {
       morningEnabled: true,
       morningTime: '06:30',
-      headings: [' PHC ', '', 'phc', 'MAG 330'],
-      skipMeetings: [],
+      instructions: 'Only mail from clients.',
+      eodSourcesOff: ['slack/slack'],
     });
     expect(await loadBriefPreferences(owner, fx.workspaceId, fx.owner.id)).toMatchObject({
       morningEnabled: true,
       morningTime: '06:30',
       eodEnabled: false,
-      headings: ['PHC', 'MAG 330'],
-      skipMeetings: [],
+      instructions: 'Only mail from clients.',
+      morningSourcesOff: [],
+      eodSourcesOff: ['slack/slack'],
     });
   });
 
@@ -54,10 +56,42 @@ describe('brief settings and item status', () => {
       .single()
       .throwOnError();
     expect(data).toMatchObject({
-      skip_meetings: DEFAULT_BRIEF_PREFERENCES.skipMeetings,
+      instructions: '',
+      morning_sources_off: [],
+      eod_sources_off: [],
       morning_time: '06:00:00',
       eod_time: '17:00:00',
     });
+  });
+
+  it('starts everyone from the default text, and keeps an unedited one on it', async () => {
+    expect(DEFAULT_BRIEF_PREFERENCES.instructions).toBe(DEFAULT_INSTRUCTIONS);
+    for (const instructions of [DEFAULT_INSTRUCTIONS, `${DEFAULT_INSTRUCTIONS}\n`, '  ']) {
+      await save(owner, fx.owner.id, { instructions });
+      const { data } = await service
+        .from('brief_settings')
+        .select('instructions')
+        .eq('workspace_id', fx.workspaceId)
+        .eq('user_id', fx.owner.id)
+        .single()
+        .throwOnError();
+      expect(data!.instructions).toBe('');
+    }
+    expect(await loadBriefPreferences(owner, fx.workspaceId, fx.owner.id)).toMatchObject({
+      instructions: DEFAULT_INSTRUCTIONS,
+    });
+  });
+
+  it('refuses unknown sources, and a report that is on with nothing to read', async () => {
+    await fx.connect(fx.owner, 'google', 'email');
+    await expect(
+      save(owner, fx.owner.id, { morningSourcesOff: ['google/everything'] }),
+    ).rejects.toThrow('Unknown source');
+    const off = { eodSourcesOff: ['google/email'] };
+    await expect(save(owner, fx.owner.id, { eodEnabled: true, ...off })).rejects.toThrow(
+      'EOD digest needs at least one source',
+    );
+    await save(owner, fx.owner.id, off);
   });
 
   it('refuses a bad time, and the database refuses a member', async () => {

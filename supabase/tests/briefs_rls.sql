@@ -1,7 +1,7 @@
 -- Morning brief / EOD digest (0040): private to one owner each, and
 -- claimed at most once per owner, kind and local day.
 begin;
-select plan(21);
+select plan(23);
 
 insert into auth.users (id, email) values
   ('e1000000-0000-0000-0000-000000000001', 'br-owner@example.com'),
@@ -30,6 +30,12 @@ select lives_ok(
      values ('e3000000-0000-0000-0000-000000000001', 'e1000000-0000-0000-0000-000000000001',
              true, '06:00', false, '17:00') $$,
   'an owner saves their own settings');
+select lives_ok(
+  $$ update brief_settings set instructions = repeat('x', 30000), eod_sources_off = '{slack/slack}' $$,
+  'instructions hold 30,000 characters');
+select throws_ok(
+  $$ update brief_settings set instructions = repeat('x', 30001) $$,
+  '23514', null, 'and no more');
 select throws_ok(
   $$ insert into brief_settings (workspace_id, user_id)
      values ('e3000000-0000-0000-0000-000000000001', 'e1000000-0000-0000-0000-000000000002') $$,

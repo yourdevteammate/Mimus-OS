@@ -1,3 +1,5 @@
+import { DEFAULT_INSTRUCTIONS } from '@/src/server/briefs/defaultInstructions';
+import { sourceKey, SOURCES } from '@/src/server/briefs/sources';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export interface BriefPreferences {
@@ -5,47 +7,27 @@ export interface BriefPreferences {
   morningTime: string;
   eodEnabled: boolean;
   eodTime: string;
-  headings: string[];
-  skipMeetings: string[];
+  // What the owner sees: their own text, or the default if never edited.
   instructions: string;
+  morningSourcesOff: string[];
+  eodSourcesOff: string[];
 }
 
-// The same defaults as migration 0040's columns.
+// The same defaults as the columns in migrations 0040 and 0042.
 export const DEFAULT_BRIEF_PREFERENCES: BriefPreferences = {
   morningEnabled: false,
   morningTime: '06:00',
   eodEnabled: false,
   eodTime: '17:00',
-  headings: [],
-  skipMeetings: ['legal', 'immigration', 'medical', 'family', 'personal', 'coaching', 'investor'],
-  instructions: '',
+  instructions: DEFAULT_INSTRUCTIONS,
+  morningSourcesOff: [],
+  eodSourcesOff: [],
 };
 
 export class BriefSettingsError extends Error {}
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const MAX_LINES = 40;
-const MAX_LINE_LENGTH = 100;
-const MAX_INSTRUCTIONS = 8000;
-
-// Trimmed, without blanks or repeats (whatever their case).
-function cleanLines(lines: string[], what: string): string[] {
-  const seen = new Set<string>();
-  const cleaned = lines
-    .map((line) => line.trim())
-    .filter((line) => {
-      const key = line.toLowerCase();
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  if (cleaned.length > MAX_LINES || cleaned.some((line) => line.length > MAX_LINE_LENGTH)) {
-    throw new BriefSettingsError(
-      `Keep ${what} to ${MAX_LINES} lines of up to ${MAX_LINE_LENGTH} characters.`,
-    );
-  }
-  return cleaned;
-}
+export const MAX_INSTRUCTIONS = 30_000;
 
 export async function loadBriefPreferences(
   supabase: SupabaseClient,
@@ -65,9 +47,9 @@ export async function loadBriefPreferences(
     morningTime: data.morning_time.slice(0, 5),
     eodEnabled: data.eod_enabled,
     eodTime: data.eod_time.slice(0, 5),
-    headings: data.headings,
-    skipMeetings: data.skip_meetings,
-    instructions: data.instructions,
+    instructions: data.instructions || DEFAULT_INSTRUCTIONS,
+    morningSourcesOff: data.morning_sources_off,
+    eodSourcesOff: data.eod_sources_off,
   };
 }
 
@@ -82,8 +64,10 @@ export async function saveBriefPreferences(
     throw new BriefSettingsError('Each report needs a time.');
   }
   if (preferences.instructions.length > MAX_INSTRUCTIONS) {
-    throw new BriefSettingsError(`Keep instructions under ${MAX_INSTRUCTIONS} characters.`);
+    throw new BriefSettingsError('Keep the instructions under 30,000 characters.');
   }
+  await checkSources(supabase, workspaceId, userId, preferences);
+  const instructions = preferences.instructions.trim();
   await supabase
     .from('brief_settings')
     .upsert({
@@ -93,10 +77,41 @@ export async function saveBriefPreferences(
       morning_time: preferences.morningTime,
       eod_enabled: preferences.eodEnabled,
       eod_time: preferences.eodTime,
-      headings: cleanLines(preferences.headings, 'headings'),
-      skip_meetings: cleanLines(preferences.skipMeetings, 'the skip list'),
-      instructions: preferences.instructions,
+      // Stored empty while unedited, so it follows later default texts.
+      instructions: instructions === DEFAULT_INSTRUCTIONS ? '' : instructions,
+      morning_sources_off: [...new Set(preferences.morningSourcesOff)],
+      eod_sources_off: [...new Set(preferences.eodSourcesOff)],
       updated_at: new Date().toISOString(),
     })
     .throwOnError();
+}
+
+async function checkSources(
+  supabase: SupabaseClient,
+  workspaceId: string,
+  userId: string,
+  preferences: BriefPreferences,
+) {
+  const { data } = await supabase
+    .from('connected_accounts')
+    .select('provider, account_type')
+    .eq('workspace_id', workspaceId)
+    .eq('owner_user_id', userId)
+    .neq('status', 'disconnected')
+    .throwOnError();
+  const connected = new Set((data ?? []).map(sourceKey));
+  for (const [kind, name, enabled, off] of [
+    ['morning', 'Morning brief', preferences.morningEnabled, preferences.morningSourcesOff],
+    ['eod', 'EOD digest', preferences.eodEnabled, preferences.eodSourcesOff],
+  ] as const) {
+    if (off.some((key) => !SOURCES.some((source) => source.key === key))) {
+      throw new BriefSettingsError('Unknown source.');
+    }
+    const readable = SOURCES.filter(
+      (source) => source.kinds.includes(kind) && connected.has(source.key),
+    );
+    if (enabled && readable.length && readable.every((source) => off.includes(source.key))) {
+      throw new BriefSettingsError(`${name} needs at least one source.`);
+    }
+  }
 }

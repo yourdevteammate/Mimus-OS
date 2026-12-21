@@ -32,7 +32,6 @@ const check = (input: unknown, candidates: Candidate[], openItems: OpenItem[] = 
     candidates,
     openItems,
     meetings: [],
-    headings: ['AI Teammates', 'EverCrew'],
   });
 
 describe('validateReport', () => {
@@ -51,31 +50,31 @@ describe('validateReport', () => {
     expect(report.items.map((i) => [i.thread_key, i.tier])).toEqual([['email:a', 'today']]);
   });
 
-  it('orders by tier, then by the owner’s headings, with unknown headings last', () => {
+  it('orders by tier and groups by heading, in the order the model used them', () => {
     const report = check(
       {
         items: [
           item('1', { tier: 'radar' }),
-          item('2', { heading: 'Made up' }),
-          item('3', { heading: 'evercrew' }),
-          item('4', { heading: 'AI Teammates' }),
+          item('2', { heading: 'Clients' }),
+          item('3', { heading: ' ' }),
+          item('4', { heading: 'clients' }),
         ],
       },
       ['1', '2', '3', '4'].map((ref) => candidate(ref)),
     );
     expect(report.items.map((i) => [i.thread_key, i.heading])).toEqual([
-      ['4', 'AI Teammates'],
-      ['3', 'EverCrew'],
-      ['2', 'Other'],
+      ['2', 'Clients'],
+      ['4', 'Clients'],
+      ['3', 'Other'],
       ['1', 'EverCrew'],
     ]);
   });
 
-  it('keeps several commitments from one call, eight call items at most', () => {
-    const report = check({ items: Array.from({ length: 10 }, () => item('call:x')) }, [
+  it('keeps several commitments from one call, up to a safety limit', () => {
+    const report = check({ items: Array.from({ length: 42 }, () => item('call:x')) }, [
       candidate('call:x', 'call'),
     ]);
-    expect(report.items).toHaveLength(8);
+    expect(report.items).toHaveLength(40);
     expect(report.items[1].thread_key).toBe('call:x#2');
     expect(report.moreCallItems).toBe(2);
   });

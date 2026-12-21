@@ -5,7 +5,11 @@ import { getAuthUrl, refreshAndStoreTokens } from '@/src/server/connectors/googl
 import { pollGoogleAccount } from '@/src/server/connectors/google/poll';
 import { handleGooglePubSubPush } from '@/src/server/connectors/google/webhook';
 import { getGoogleBusy } from '@/src/server/connectors/google/freeBusy';
-import { createGoogleEvent, sendGoogleReply } from '@/src/server/connectors/google/write';
+import {
+  createGoogleEvent,
+  saveGoogleSundayBatch,
+  sendGoogleReply,
+} from '@/src/server/connectors/google/write';
 import { registerConnector } from '@/src/server/connectors/registry';
 import type { Connector } from '@/src/server/connectors/types';
 
@@ -32,6 +36,7 @@ export const googleConnector: Connector = {
   getBusy: getGoogleBusy,
   sendReply: sendGoogleReply,
   createEvent: createGoogleEvent,
+  saveSundayBatch: saveGoogleSundayBatch,
   async refreshToken(connectedAccountId) {
     await refreshAndStoreTokens(connectedAccountId);
   },

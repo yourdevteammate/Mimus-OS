@@ -1,10 +1,15 @@
 import { createServiceClient } from '@/src/db/service';
 import { normalizeCalendarEvent } from '@/src/server/connectors/google/calendar';
 import { getAuthorizedClient } from '@/src/server/connectors/google/client';
-import type { NewCalendarEvent, ReplyDraft, SendResult } from '@/src/server/connectors/types';
+import type {
+  NewCalendarEvent,
+  ReplyDraft,
+  SendResult,
+  SundayBatch,
+} from '@/src/server/connectors/types';
 import { upsertEvent } from '@/src/server/shared/normalize';
 import { google } from 'googleapis';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 interface GmailHeader {
   name?: string;
@@ -127,4 +132,89 @@ export async function createGoogleEvent(
     normalizeCalendarEvent(response.data, 'primary'),
   );
   return { providerEventId: response.data.id! };
+}
+
+const LIST_START = '--- List kept by Mimus ---';
+const LIST_END = '--- End of the Mimus list. Notes outside it are kept ---';
+// Google's limit on an event description.
+const MAX_DESCRIPTION = 8192;
+
+// Google shows descriptions as HTML, and item text comes from email.
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// As many lines as fit in `room` characters, saying how many didn't.
+function sundayList(lines: string[], room: number): string {
+  const items = lines.map((line) => `• ${escapeHtml(line)}`);
+  for (let shown = items.length; shown >= 0; shown--) {
+    const more = items.length - shown;
+    const list = [
+      LIST_START,
+      ...(items.length ? items.slice(0, shown) : ['Nothing waiting.']),
+      ...(more ? [`…and ${more} more in Mimus`] : []),
+      LIST_END,
+    ].join('<br>');
+    if (list.length <= room) return list;
+  }
+  throw new Error('The Sunday batch event has no room left for the list');
+}
+
+// Only the text between the markers is Mimus's to rewrite.
+function withSundayList(description: string, lines: string[]): string {
+  const end = description.lastIndexOf(LIST_END);
+  const start = end < 0 ? -1 : description.lastIndexOf(LIST_START, end);
+  const before = start < 0 ? description && `${description}<br><br>` : description.slice(0, start);
+  const after = start < 0 ? '' : description.slice(end + LIST_END.length);
+  return before + sundayList(lines, MAX_DESCRIPTION - before.length - after.length) + after;
+}
+
+// The event's id is worked out from the account and the date, so Mimus can
+// only ever find an event it made, and two runs can't make two of them.
+export async function saveGoogleSundayBatch(
+  calendarAccountId: string,
+  { sunday, timeZone, lines }: SundayBatch,
+): Promise<void> {
+  const { events } = google.calendar({
+    version: 'v3',
+    auth: await getAuthorizedClient(calendarAccountId),
+  });
+  const target = {
+    calendarId: 'primary',
+    eventId: `mimus${createHash('sha256').update(`${calendarAccountId}:${sunday}`).digest('hex')}`,
+  };
+  const existing = await events.get(target).then(
+    (response) => response.data,
+    (err) => {
+      if (Number(err?.code) === 404) return null;
+      throw err;
+    },
+  );
+
+  if (!existing) {
+    if (!lines.length) return;
+    await events.insert({
+      calendarId: target.calendarId,
+      sendUpdates: 'none',
+      requestBody: {
+        id: target.eventId,
+        summary: 'Sunday batch',
+        // It quotes private mail, and calendars are often shared with a team.
+        visibility: 'private',
+        description: withSundayList('', lines),
+        start: { dateTime: `${sunday}T09:30:00`, timeZone },
+        end: { dateTime: `${sunday}T11:00:00`, timeZone },
+      },
+    });
+    return;
+  }
+  // The owner deleted it: don't bring it back.
+  if (existing.status === 'cancelled') return;
+  const current = existing.description ?? '';
+  const description = withSundayList(current, lines);
+  if (description === current) return;
+  await events.patch(
+    { ...target, sendUpdates: 'none', requestBody: { description } },
+    // Fails rather than overwrite a note added since the read above.
+    { headers: { 'If-Match': existing.etag ?? '*' } },
+  );
 }

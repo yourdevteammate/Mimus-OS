@@ -5,6 +5,7 @@ import { refreshAccounts } from '@/src/server/briefs/refresh';
 import { runBrief } from '@/src/server/briefs/run';
 import type { BriefKind, BriefRun, ReportContent } from '@/src/server/briefs/types';
 import { getConnector } from '@/src/server/connectors/bootstrap';
+import { writeScopesFor } from '@/src/server/connectors/writeScopes';
 import { upsertEvent, upsertMessage, type NormalizedMessage } from '@/src/server/shared/normalize';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAgentFixture, type AgentFixture } from '../agent/fixtures';
@@ -381,5 +382,64 @@ describe('runBrief', () => {
     expect(await refreshAccounts(await claim(), 20)).toEqual([
       expect.stringContaining('still syncing'),
     ]);
+  });
+
+  describe('the Sunday batch event', () => {
+    const sundayItems: Answer = (data) => ({
+      ...(listAll as (d: typeof data) => Record<string, unknown>)(data),
+      items: data.candidates.map(({ ref }) => ({
+        ref,
+        tier: 'sunday',
+        heading: 'AI Teammates',
+        counterparty: 'IRS',
+        status: 'Letter arrived',
+        action: 'File the letter',
+        ball: 'me',
+      })),
+    });
+    let save: ReturnType<typeof vi.fn>;
+    let scopes: string[];
+    const turnOn = async () => {
+      const calendar = await fx.connect(fx.owner, 'google', 'calendar');
+      await service.from('connected_accounts').update({ scopes }).eq('id', calendar).throwOnError();
+      await service
+        .from('brief_settings')
+        .update({ sunday_calendar_account_id: calendar })
+        .eq('user_id', fx.owner.id)
+        .throwOnError();
+      return calendar;
+    };
+    beforeEach(() => {
+      scopes = writeScopesFor('google');
+      save = vi.fn(async () => {});
+      vi.spyOn(getConnector('google'), 'saveSundayBatch').mockImplementation(save as never);
+    });
+
+    it('lists the open Sunday items on the coming Sunday', async () => {
+      const calendar = await turnOn();
+      await mail(email, 'm1');
+      await write(sundayItems);
+      expect(save).toHaveBeenCalledExactlyOnceWith(calendar, {
+        sunday: '2026-12-27',
+        timeZone: 'America/Los_Angeles',
+        lines: ['AI Teammates: IRS. File the letter'],
+      });
+    });
+
+    it('is off unless a calendar is picked, and rests on Sunday', async () => {
+      await write();
+      await turnOn();
+      await write(listAll, 'morning', '2026-12-27');
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('never costs the owner the report when the calendar refuses', async () => {
+      scopes = [];
+      await turnOn();
+      const denied = await write();
+      expect(denied.status).toBe('ok');
+      expect(denied.coverage.join()).toMatch(/Sunday batch event: not updated.*Connections page/);
+      expect(save).not.toHaveBeenCalled();
+    });
   });
 });

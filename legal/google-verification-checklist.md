@@ -58,7 +58,7 @@ These are the only Google scopes Mimus requests. The two read-only scopes are re
 
 **Justification:**
 
-> When the user approves one of the offered times (or their approval level allows it), Mimus creates that meeting on their primary calendar with the other person invited (`sendUpdates: 'all'`, optional Google Meet link). Mimus doesn't change or delete existing events. Requested only when the user clicks "Allow sending and booking".
+> When the user approves one of the offered times (or their approval level allows it), Mimus creates that meeting on their primary calendar with the other person invited (`sendUpdates: 'all'`, optional Google Meet link). If a workspace Owner turns it on, Mimus also keeps one private "Sunday batch" event on that calendar, with no attendees, and updates the list inside it. Mimus doesn't change or delete any event it didn't create. Requested only when the user clicks "Allow sending and booking".
 
 **Why a narrower scope won't work:** `calendar.events.owned` is a possible narrower option if it covers inserting on the primary calendar with attendees. [TODO: check `calendar.events.owned` against Google's current scope list before submitting, and switch to it if it fits]
 

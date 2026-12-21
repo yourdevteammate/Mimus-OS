@@ -46,6 +46,18 @@ describe('brief settings and item status', () => {
     });
   });
 
+  it('puts the Sunday batch only on a calendar the owner connected', async () => {
+    const mine = await fx.connect(fx.owner, 'google', 'calendar');
+    const shared = await fx.connect(fx.bob, 'google', 'calendar', 'company');
+    await save(owner, fx.owner.id, { sundayCalendarAccountId: mine });
+    expect(await loadBriefPreferences(owner, fx.workspaceId, fx.owner.id)).toMatchObject({
+      sundayCalendarAccountId: mine,
+    });
+    await expect(save(owner, fx.owner.id, { sundayCalendarAccountId: shared })).rejects.toThrow(
+      /row-level security/,
+    );
+  });
+
   it('matches the defaults the database uses', async () => {
     const { data } = await service
       .from('brief_settings')

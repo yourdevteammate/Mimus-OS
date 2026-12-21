@@ -75,6 +75,15 @@ export interface BusyInterval {
   end: string;
 }
 
+// What the briefs put on the owner's calendar for one Sunday.
+export interface SundayBatch {
+  // YYYY-MM-DD
+  sunday: string;
+  timeZone: string;
+  // Plain text, one per open item.
+  lines: string[];
+}
+
 export interface Connector {
   provider: Provider;
   capabilities: AccountType[];
@@ -94,6 +103,8 @@ export interface Connector {
     calendarAccountId: string,
     event: NewCalendarEvent,
   ): Promise<{ providerEventId: string }>;
+  // Creates or updates the one Sunday batch event; never touches any other.
+  saveSundayBatch?(calendarAccountId: string, batch: SundayBatch): Promise<void>;
   // Live busy time on a calendar account, straight from the provider, so
   // scheduling doesn't depend on how fresh the stored events are. Only
   // providers with a calendar implement it.

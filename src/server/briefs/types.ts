@@ -16,6 +16,7 @@ export interface BriefSettings {
   headings: string[];
   skip_meetings: string[];
   instructions: string;
+  sunday_calendar_account_id: string | null;
 }
 
 // Something the model may write an item about. `ref` is the item's

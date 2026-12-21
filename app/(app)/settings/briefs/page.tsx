@@ -1,5 +1,6 @@
 import { loadBriefPreferences } from '@/src/server/briefs/settings';
 import { loadSchedulingRules } from '@/src/server/scheduling/rules';
+import { canSendAndBook } from '@/src/server/connectors/writeScopes';
 import { getCurrentWorkspaceContext } from '@/src/server/workspaces/getCurrentWorkspaceContext';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -15,7 +16,7 @@ export default function BriefSettingsPage() {
         <h1 className="text-2xl font-semibold text-ink">Brief settings</h1>
         <p className="mt-1 text-sm text-ink-muted">
           When a report is on, Mimus reads your connected accounts at that time each day and uses AI
-          to write it. Only you can see your reports. Mimus never sends anything from them.
+          to write it. Only you can see your reports. Mimus never sends messages from them.
         </p>
       </div>
       <Suspense fallback={<p className="text-ink-muted">Loading…</p>}>
@@ -37,9 +38,19 @@ async function BriefSettings() {
     );
   }
   const { supabase, workspaceId, userId } = context;
-  const [preferences, rules] = await Promise.all([
+  const [preferences, rules, { data: accounts }] = await Promise.all([
     loadBriefPreferences(supabase, workspaceId, userId),
     loadSchedulingRules(supabase, workspaceId, userId),
+    supabase
+      .from('connected_accounts')
+      .select('id, external_account_id, scopes')
+      .match({
+        workspace_id: workspaceId,
+        owner_user_id: userId,
+        provider: 'google',
+        account_type: 'calendar',
+      })
+      .throwOnError(),
   ]);
   return (
     <Card>
@@ -50,7 +61,17 @@ async function BriefSettings() {
         </Link>
         .
       </p>
-      <BriefsForm initial={preferences} />
+      <BriefsForm
+        initial={preferences}
+        calendars={(accounts ?? [])
+          .filter(
+            (account) =>
+              // Keep the saved one listed, or saving would silently turn it off.
+              account.id === preferences.sundayCalendarAccountId ||
+              canSendAndBook('google', account.scopes),
+          )
+          .map((account) => ({ id: account.id, label: account.external_account_id ?? 'Google' }))}
+      />
     </Card>
   );
 }

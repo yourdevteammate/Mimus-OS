@@ -128,7 +128,7 @@ Mimus never requests permission to delete or change your existing email. Signing
 - **Google Calendar:**
   - We import your events so you can see your schedule in Mimus, and so the AI can answer questions about your meetings.
   - We check when you're busy, across your connected calendars, to suggest times when you're free.
-  - **Booking (only if you allowed it):** Mimus uses `calendar.events` for one thing only: creating a meeting you approved, or one your approval level allows, on your calendar with the other person invited. Google then emails them the invitation. Mimus does not change or delete your existing events.
+  - **Booking (only if you allowed it):** Mimus uses `calendar.events` for two things only. The first is creating a meeting you approved, or one your approval level allows, on your calendar with the other person invited. Google then emails them the invitation. The second, only if you pick a calendar for it in Brief settings, is keeping one private "Sunday batch" event on that calendar, with nobody invited. Mimus updates its own list inside that event. It does not change or delete any other event.
 
 We use Google user data only to provide and improve these user-facing features. "Improve" here means fixing problems you or Mimus run into. It does not mean training AI models.
 
@@ -147,6 +147,7 @@ We use Google user data only to provide and improve these user-facing features. 
 
 - **With the person you're scheduling with.** A scheduling reply and a meeting invitation go from your own account to the person who asked to meet. They see what any email or invitation from you would show: your name and address, the offered times or your Calendly link, and the meeting details.
 - **With our AI provider, to answer your question.** When you ask Mimus a question, short excerpts of relevant data go to OpenAI to generate the answer: up to 1,500 characters of each email, 500 characters of each event description and 1,000 characters of each Slack message. When you ask Mimus to propose meeting times, OpenAI also receives the free time slots it found and the drafted reply. See section 5.
+- **With our AI provider, to write your scheduled reports.** If you're a workspace Owner and turn on the Morning brief or EOD digest, then once a day for each report, at the time you set, Mimus sends OpenAI excerpts from your own connected accounts without you asking each time. They cover recent email threads, today's and tomorrow's meetings, recent email and call notes with the people in those meetings, call notes, Slack channel messages that mention you, and open items from earlier reports: up to 1,500 characters of each email, 1,000 characters of each Slack message and 4,000 characters of each call summary. Call notes whose title or attendees match your skip list are left out. Both reports are off until you turn them on in Brief settings, and you can turn them off there at any time. See section 5.
 - **With our infrastructure providers,** who store and process data on our behalf under contract (section 5).
 
 We do not share Google user data with anyone else, except where required by law (section 5).
@@ -189,6 +190,7 @@ We use your information only for the purposes below. The legal basis applies whe
   3. Mimus runs that search using **your own permissions**, so the AI can only see data you can see.
   4. Mimus sends OpenAI the matching excerpts.
   5. OpenAI writes the answer and Mimus shows it to you with links to its sources.
+- **To write your Morning brief and EOD digest,** if you're a workspace Owner and turn them on. At the time you set, Mimus gathers recent items from your own connected accounts using your own permissions, sends the excerpts to OpenAI, and saves the report and its list of open items. Only you can see them, not even another Owner. Legal basis: performance of contract.
 - **To keep the Service secure and working.** This covers preventing abuse, investigating problems, enforcing AI spending limits and recording the AI usage log. Legal basis: our legitimate interest in running a secure service.
 - **To bill your organization.** Legal basis: performance of contract and our legal obligations.
 - **To send service emails,** such as sign-in links and invitations. Legal basis: performance of contract. We do not send marketing email.
@@ -200,7 +202,7 @@ We do not use your information for advertising and we do not sell it.
 We use these service providers ("processors"). Each receives only what it needs to provide its service to us, under contract:
 
 - **Supabase** stores our database and runs sign-in, including sending the one-time sign-in emails. It holds all the information described in this policy. Data is stored in the United States (US East).
-- **OpenAI** generates AI answers. It receives your question, the excerpts described in section 3, and, when you ask about money, the QuickBooks and Stripe figures and records relevant to your question.
+- **OpenAI** generates AI answers. It receives your question, the excerpts described in section 3, and, when you ask about money, the QuickBooks and Stripe figures and records relevant to your question. If you turn on a scheduled report, it also receives the excerpts for that report, your headings and standing instructions, and any recent failed payments, overdue invoices, cancellations and expiring cards from your connected Stripe account.
   - We send requests with storage turned off (`store: false`), and OpenAI does not use API data to train its models.
   - OpenAI may retain API inputs and outputs for up to 30 days to monitor for abuse, then deletes them.
 - **Resend** delivers invitation emails. It receives the recipient's email address and the email contents.
@@ -209,7 +211,7 @@ We use these service providers ("processors"). Each receives only what it needs 
 
 The current list of these providers, with what each receives and where, is in the subprocessor list of our [Data Processing Agreement](/dpa).
 
-**Services you connect** (Google, Microsoft, Slack, Calendly, Intuit QuickBooks and your own Stripe account) are not our processors. We only read data from them with your permission. If you allow sending and booking, we also use your Google or Microsoft account to send the scheduling replies and create the meetings described in section 2. We never send a service your data from other services, except that a scheduling reply can include your Calendly link.
+**Services you connect** (Google, Microsoft, Slack, Calendly, Intuit QuickBooks and your own Stripe account) are not our processors. We only read data from them with your permission. If you allow sending and booking, we also use your Google or Microsoft account to send the scheduling replies and create the meetings described in section 2. We never send a service your data from other services, with two exceptions: a scheduling reply can include your Calendly link, and, if you turn on the Sunday batch event, its list can include short descriptions of open items from any of your connected accounts, which are then stored in your Google Calendar.
 
 **Other disclosures:**
 

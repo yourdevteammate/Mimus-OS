@@ -23,7 +23,7 @@
 ## Google Calendar
 
 - **Read scopes:** `https://www.googleapis.com/auth/calendar.readonly`
-- **Write scopes (only if "Allow sending and booking" is on):** `https://www.googleapis.com/auth/calendar.events`, used only to create approved meetings.
+- **Write scopes (only if "Allow sending and booking" is on):** `https://www.googleapis.com/auth/calendar.events`, used only to create approved meetings and, if an Owner turns it on, to keep one private "Sunday batch" event listing their open items.
 - **Stored:** title, description, location, start and end, status, organizer, attendees and responses, and the provider's event record.
 - **First import:** events from 90 days ago onward, including upcoming events.
 - **Kept until:** the account is disconnected or the member deletes their Mimus account.

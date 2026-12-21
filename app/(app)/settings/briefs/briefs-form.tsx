@@ -8,7 +8,13 @@ import { saveBriefs } from './actions';
 const inputClass =
   'rounded-md border border-line-muted bg-paper-raised px-3 py-2 text-sm text-ink disabled:opacity-50';
 
-export function BriefsForm({ initial }: { initial: BriefPreferences }) {
+export function BriefsForm({
+  initial,
+  calendars,
+}: {
+  initial: BriefPreferences;
+  calendars: Array<{ id: string; label: string }>;
+}) {
   const [settings, setSettings] = useState(initial);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState<{ error: string | null } | null>(null);
@@ -102,6 +108,27 @@ export function BriefsForm({ initial }: { initial: BriefPreferences }) {
           onChange={(event) => set('instructions', event.target.value)}
           placeholder="Who is on your team, what each heading covers, and anything to leave out."
         />
+      </label>
+
+      <label className="flex flex-col gap-1 text-sm text-ink-muted">
+        Sunday batch event
+        <select
+          className={inputClass}
+          value={settings.sundayCalendarAccountId ?? ''}
+          onChange={(event) => set('sundayCalendarAccountId', event.target.value || null)}
+        >
+          <option value="">Off</option>
+          {calendars.map((calendar) => (
+            <option key={calendar.id} value={calendar.id}>
+              {calendar.label}
+            </option>
+          ))}
+        </select>
+        <span className="text-ink-faint">
+          Keeps one event on this calendar, Sunday 9:30 to 11:00, listing what can wait until then.
+          Mimus changes only its own list in that event. Needs a Google calendar with sending and
+          booking allowed on the Connections page.
+        </span>
       </label>
 
       <div className="flex items-center gap-3">

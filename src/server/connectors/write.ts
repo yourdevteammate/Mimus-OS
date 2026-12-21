@@ -8,6 +8,7 @@ import type {
   Provider,
   ReplyDraft,
   SendResult,
+  SundayBatch,
 } from '@/src/server/connectors/types';
 import { canSendAndBook } from '@/src/server/connectors/writeScopes';
 
@@ -44,4 +45,15 @@ export async function createCalendarEvent(
   const connector = await writableAccount(calendarAccountId, 'calendar');
   if (!connector.createEvent) throw new WriteAccessError('This provider can’t create events.');
   return connector.createEvent(calendarAccountId, event);
+}
+
+export async function saveSundayBatch(
+  calendarAccountId: string,
+  batch: SundayBatch,
+): Promise<void> {
+  const connector = await writableAccount(calendarAccountId, 'calendar');
+  if (!connector.saveSundayBatch) {
+    throw new WriteAccessError('The Sunday batch event needs a Google calendar.');
+  }
+  return connector.saveSundayBatch(calendarAccountId, batch);
 }

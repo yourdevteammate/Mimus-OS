@@ -1,5 +1,10 @@
 import { createServiceClient } from '@/src/db/service';
-import { createCalendarEvent, sendReply, WriteAccessError } from '@/src/server/connectors/write';
+import {
+  createCalendarEvent,
+  saveSundayBatch,
+  sendReply,
+  WriteAccessError,
+} from '@/src/server/connectors/write';
 import { upsertMessage } from '@/src/server/shared/normalize';
 import { google } from 'googleapis';
 import { randomUUID } from 'node:crypto';
@@ -36,6 +41,7 @@ describe('Google sending and booking (real local Supabase, Google APIs mocked)',
   let emailAccount: string;
   let calendarAccount: string;
   let readOnlyEmailAccount: string;
+  let readOnlyCalendarAccount: string;
   let messageId: string;
 
   beforeAll(async () => {
@@ -82,6 +88,7 @@ describe('Google sending and booking (real local Supabase, Google APIs mocked)',
     emailAccount = await account('email', [...READ, ...WRITE], 'founder@example.com');
     calendarAccount = await account('calendar', [...READ, ...WRITE], 'founder@example.com');
     readOnlyEmailAccount = await account('email', READ, 'other@example.com');
+    readOnlyCalendarAccount = await account('calendar', READ, 'other@example.com');
 
     messageId = await upsertMessage(workspaceId, emailAccount, {
       providerMessageId: 'gmail-1',
@@ -212,5 +219,122 @@ describe('Google sending and booking (real local Supabase, Google APIs mocked)',
       }),
     ).rejects.toBeInstanceOf(WriteAccessError);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  describe('the Sunday batch event', () => {
+    const batch = (lines: string[]) => ({
+      sunday: '2026-12-27',
+      timeZone: 'America/New_York',
+      lines,
+    });
+    const notFound = Object.assign(new Error('Not Found'), { code: 404, status: 404 });
+    const existing = (description: string | null, extra = {}) =>
+      vi.spyOn(eventsApi, 'get').mockResolvedValue({
+        data: { id: 'x', etag: '"1"', status: 'confirmed', description, ...extra },
+      } as never);
+    const inserted = () => vi.spyOn(eventsApi, 'insert').mockResolvedValue({ data: {} } as never);
+    const patched = () => vi.spyOn(eventsApi, 'patch').mockResolvedValue({ data: {} } as never);
+    const descriptionOf = (spy: ReturnType<typeof patched>) =>
+      (spy.mock.lastCall![0] as { requestBody: { description: string } }).requestBody.description;
+
+    it('is created once, Sunday 9:30 to 11:00 local, with nobody invited or notified', async () => {
+      const get = vi.spyOn(eventsApi, 'get').mockRejectedValue(notFound);
+      const insert = inserted();
+      const patch = patched();
+      await saveSundayBatch(calendarAccount, batch(['IRS: reply <b>now</b>']));
+
+      const request = insert.mock.calls[0][0] as { requestBody: Record<string, unknown> };
+      expect(request).toMatchObject({ calendarId: 'primary', sendUpdates: 'none' });
+      expect(request.requestBody).toMatchObject({
+        summary: 'Sunday batch',
+        // A shared calendar must not show colleagues the list.
+        visibility: 'private',
+        start: { dateTime: '2026-12-27T09:30:00', timeZone: 'America/New_York' },
+        end: { dateTime: '2026-12-27T11:00:00', timeZone: 'America/New_York' },
+      });
+      expect(request.requestBody.attendees).toBeUndefined();
+      expect(request.requestBody.description).toContain('IRS: reply &lt;b&gt;now&lt;/b&gt;');
+      // Looked up by the id Mimus gave it, never by title.
+      const id = request.requestBody.id as string;
+      expect(id).toMatch(/^[a-v0-9]{5,1024}$/);
+      expect(get.mock.calls[0][0]).toMatchObject({ eventId: id });
+      expect(patch).not.toHaveBeenCalled();
+    });
+
+    it('rewrites only its own list, so notes around it survive', async () => {
+      vi.spyOn(eventsApi, 'get').mockRejectedValue(notFound);
+      const insert = inserted();
+      await saveSundayBatch(calendarAccount, batch(['Old item']));
+      const first = (insert.mock.calls[0][0] as { requestBody: { description: string } })
+        .requestBody.description;
+
+      existing(`Call mum<br>${first}<br>Bring receipts`);
+      const patch = patched();
+      await saveSundayBatch(calendarAccount, batch(['New item']));
+      const next = descriptionOf(patch);
+      expect(next).toMatch(/^Call mum<br>.*New item.*<br>Bring receipts$/);
+      expect(next).not.toContain('Old item');
+      expect(patch.mock.calls[0][0]).toMatchObject({ sendUpdates: 'none' });
+      // The time is the owner's to move.
+      expect(Object.keys((patch.mock.calls[0][0] as { requestBody: object }).requestBody)).toEqual([
+        'description',
+      ]);
+    });
+
+    it('adds the list below the notes when its markers were deleted', async () => {
+      existing('Only my notes');
+      const patch = patched();
+      await saveSundayBatch(calendarAccount, batch(['Item']));
+      expect(descriptionOf(patch)).toMatch(/^Only my notes.*Item/);
+    });
+
+    it('leaves an event the owner deleted alone, and an unchanged one too', async () => {
+      const insert = inserted();
+      const patch = patched();
+      existing(null, { status: 'cancelled' });
+      await saveSundayBatch(calendarAccount, batch(['Item']));
+      expect(patch).not.toHaveBeenCalled();
+
+      existing('');
+      await saveSundayBatch(calendarAccount, batch(['Item']));
+      existing(descriptionOf(patch));
+      await saveSundayBatch(calendarAccount, batch(['Item']));
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(insert).not.toHaveBeenCalled();
+    });
+
+    it('creates nothing for an empty list, but clears an existing one', async () => {
+      const get = vi.spyOn(eventsApi, 'get').mockRejectedValue(notFound);
+      const insert = inserted();
+      await saveSundayBatch(calendarAccount, batch([]));
+      expect(insert).not.toHaveBeenCalled();
+      get.mockRestore();
+      existing('');
+      const patch = patched();
+      await saveSundayBatch(calendarAccount, batch([]));
+      expect(descriptionOf(patch)).toContain('Nothing waiting');
+    });
+
+    it('stays inside Google’s 8,192 characters and says what it left out', async () => {
+      const notes = 'n'.repeat(3000);
+      existing(notes);
+      const patch = patched();
+      await saveSundayBatch(
+        calendarAccount,
+        batch(Array.from({ length: 100 }, (_, n) => `${n} ${'x'.repeat(200)}`)),
+      );
+      const next = descriptionOf(patch);
+      expect(next.length).toBeLessThanOrEqual(8192);
+      expect(next).toContain(notes);
+      expect(next).toMatch(/and \d+ more in Mimus/);
+    });
+
+    it('is refused without permission to book', async () => {
+      const get = vi.spyOn(eventsApi, 'get');
+      await expect(saveSundayBatch(readOnlyCalendarAccount, batch(['x']))).rejects.toBeInstanceOf(
+        WriteAccessError,
+      );
+      expect(get).not.toHaveBeenCalled();
+    });
   });
 });

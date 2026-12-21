@@ -10,6 +10,7 @@ import { promptData, SUBMIT_REPORT, systemPrompt } from '@/src/server/briefs/pro
 import { refreshAccounts } from '@/src/server/briefs/refresh';
 import type { BriefRun, BriefSettings, ReportContent } from '@/src/server/briefs/types';
 import { validateReport, type ValidReport } from '@/src/server/briefs/validate';
+import { saveSundayBatch, WriteAccessError } from '@/src/server/connectors/write';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 const MAX_REPORT_TOKENS = 16_000;
@@ -62,7 +63,7 @@ async function writeReport(
   const supabase = createClientAsUser(run.user_id);
   const { data } = await supabase
     .from('brief_settings')
-    .select('headings, skip_meetings, instructions')
+    .select('headings, skip_meetings, instructions, sunday_calendar_account_id')
     .eq('workspace_id', run.workspace_id)
     .eq('user_id', run.user_id)
     .single()
@@ -122,11 +123,54 @@ async function writeReport(
     mrr: collected.mrr,
     ignored: report.ignored,
   };
+  const sunday = await updateSundayBatch(supabase, run, settings, collected.timeZone);
   await finish(supabase, run, {
     status: 'ok',
-    coverage: [...coverage, ...collected.notes],
+    coverage: [...coverage, ...collected.notes, ...sunday],
     content,
   });
+}
+
+// Puts every open Sunday item on the owner's calendar for the coming
+// Sunday. Returns a coverage note if it couldn't: the report still stands.
+async function updateSundayBatch(
+  supabase: SupabaseClient,
+  run: BriefRun,
+  settings: BriefSettings,
+  timeZone: string,
+): Promise<string[]> {
+  const accountId = settings.sunday_calendar_account_id;
+  const day = new Date(`${run.day}T00:00:00Z`);
+  // On Sunday itself the list is being worked through; leave it alone.
+  if (!accountId || day.getUTCDay() === 0) return [];
+  day.setUTCDate(day.getUTCDate() + 7 - day.getUTCDay());
+  try {
+    const { data } = await supabase
+      .from('brief_items')
+      .select('heading, counterparty, status_line, action')
+      .match({
+        workspace_id: run.workspace_id,
+        user_id: run.user_id,
+        status: 'open',
+        tier: 'sunday',
+      })
+      .order('heading')
+      .order('created_at')
+      .throwOnError();
+    await saveSundayBatch(accountId, {
+      sunday: day.toISOString().slice(0, 10),
+      timeZone,
+      lines: (data ?? []).map(
+        (item) => `${item.heading}: ${item.counterparty}. ${item.action ?? item.status_line}`,
+      ),
+    });
+    return [];
+  } catch (err) {
+    console.error(`[briefs] Sunday batch for report ${run.id} failed`, err);
+    return [
+      `Sunday batch event: not updated. ${err instanceof WriteAccessError ? err.message : 'Mimus will try again with the next report.'}`,
+    ];
+  }
 }
 
 // Saves the open list and returns each saved item's id by thread_key.

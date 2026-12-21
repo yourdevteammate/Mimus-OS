@@ -8,6 +8,8 @@ export interface BriefPreferences {
   headings: string[];
   skipMeetings: string[];
   instructions: string;
+  // Null: no Sunday batch event.
+  sundayCalendarAccountId: string | null;
 }
 
 // The same defaults as migration 0040's columns.
@@ -19,6 +21,7 @@ export const DEFAULT_BRIEF_PREFERENCES: BriefPreferences = {
   headings: [],
   skipMeetings: ['legal', 'immigration', 'medical', 'family', 'personal', 'coaching', 'investor'],
   instructions: '',
+  sundayCalendarAccountId: null,
 };
 
 export class BriefSettingsError extends Error {}
@@ -68,6 +71,7 @@ export async function loadBriefPreferences(
     headings: data.headings,
     skipMeetings: data.skip_meetings,
     instructions: data.instructions,
+    sundayCalendarAccountId: data.sunday_calendar_account_id,
   };
 }
 
@@ -96,6 +100,7 @@ export async function saveBriefPreferences(
       headings: cleanLines(preferences.headings, 'headings'),
       skip_meetings: cleanLines(preferences.skipMeetings, 'the skip list'),
       instructions: preferences.instructions,
+      sunday_calendar_account_id: preferences.sundayCalendarAccountId,
       updated_at: new Date().toISOString(),
     })
     .throwOnError();

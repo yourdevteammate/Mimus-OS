@@ -1,7 +1,7 @@
 -- Morning brief / EOD digest (0040): private to one owner each, and
 -- claimed at most once per owner, kind and local day.
 begin;
-select plan(21);
+select plan(23);
 
 insert into auth.users (id, email) values
   ('e1000000-0000-0000-0000-000000000001', 'br-owner@example.com'),
@@ -11,6 +11,11 @@ insert into auth.users (id, email) values
 insert into companies (id, name) values ('e2000000-0000-0000-0000-000000000001', 'Brief Co');
 insert into workspaces (id, company_id, name)
   values ('e3000000-0000-0000-0000-000000000001', 'e2000000-0000-0000-0000-000000000001', 'WS');
+insert into connected_accounts (id, workspace_id, owner_user_id, provider, account_type, visibility) values
+  ('e4000000-0000-0000-0000-000000000001', 'e3000000-0000-0000-0000-000000000001',
+   'e1000000-0000-0000-0000-000000000001', 'google', 'calendar', 'private'),
+  ('e4000000-0000-0000-0000-000000000002', 'e3000000-0000-0000-0000-000000000001',
+   'e1000000-0000-0000-0000-000000000002', 'google', 'calendar', 'company');
 insert into workspace_members (workspace_id, user_id, role) values
   ('e3000000-0000-0000-0000-000000000001', 'e1000000-0000-0000-0000-000000000001', 'owner'),
   ('e3000000-0000-0000-0000-000000000001', 'e1000000-0000-0000-0000-000000000002', 'owner'),
@@ -30,6 +35,12 @@ select lives_ok(
      values ('e3000000-0000-0000-0000-000000000001', 'e1000000-0000-0000-0000-000000000001',
              true, '06:00', false, '17:00') $$,
   'an owner saves their own settings');
+select lives_ok(
+  $$ update brief_settings set sunday_calendar_account_id = 'e4000000-0000-0000-0000-000000000001' $$,
+  'an owner picks their own calendar for the Sunday batch');
+select throws_ok(
+  $$ update brief_settings set sunday_calendar_account_id = 'e4000000-0000-0000-0000-000000000002' $$,
+  '42501', null, 'an owner cannot pick a calendar shared by someone else');
 select throws_ok(
   $$ insert into brief_settings (workspace_id, user_id)
      values ('e3000000-0000-0000-0000-000000000001', 'e1000000-0000-0000-0000-000000000002') $$,

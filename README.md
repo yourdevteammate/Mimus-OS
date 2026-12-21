@@ -268,6 +268,8 @@ select vault.create_secret('<that environment''s CRON_SECRET>', 'briefs_cron_sec
 
 On dev, add `?x-vercel-protection-bypass=<secret>` to the URL. Each run refreshes the owner's accounts, gathers their data as that user (RLS applies), makes one model call that can only submit a report, and checks the result in code before saving it.
 
+If the owner picks a Google calendar in **Settings → Briefs**, Monday to Saturday runs also keep one private "Sunday batch" event there (`saveGoogleSundayBatch`). Its id is derived from the account and date, so Mimus only ever edits an event it created, and only the text between its own markers.
+
 **Hobby vs Pro.** Hobby caps functions at 300 seconds and cron jobs at once a day, so on Hobby a large inbox finishes importing over a few days. On Hobby, Calendly bookings on a plan without webhooks also arrive only once a day. On Pro, change the `resume-backfills` and `poll-calendly` schedules to `*/15 * * * *` and raise `maxDuration` to 800 in their two `app/api/cron/*/route.ts` files and the four `app/api/connectors/*/callback/route.ts` files.
 
 **Steps (repo owner):**

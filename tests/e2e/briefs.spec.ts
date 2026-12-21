@@ -116,7 +116,10 @@ test('an owner turns the brief on, reads a report and ignores an item', async ({
   await page.reload();
   await expect(page.getByRole('button', { name: 'Undo: Sam at Client' })).toBeVisible();
 
-  await page.getByRole('navigation', { name: 'Reports' }).getByRole('link', { name: 'Midday digest' }).click();
+  await page
+    .getByRole('navigation', { name: 'Reports' })
+    .getByRole('link', { name: 'Midday digest' })
+    .click();
   await expect(page.getByRole('heading', { name: 'Midday digest' })).toBeVisible();
 });
 

@@ -111,9 +111,7 @@ describe('brief settings and item status', () => {
       middayTime: '13:15',
       middaySourcesOff: ['slack/slack'],
     });
-    await expect(save(owner, fx.owner.id, { middayTime: '12:60' })).rejects.toThrow(
-      'needs a time',
-    );
+    await expect(save(owner, fx.owner.id, { middayTime: '12:60' })).rejects.toThrow('needs a time');
   });
 
   it('refuses a bad time, and the database refuses a member', async () => {

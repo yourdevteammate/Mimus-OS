@@ -107,7 +107,7 @@ describe('brief settings and item status', () => {
         ...mine,
         thread_key: 'email:x',
         tier: 'today',
-        heading: 'PHC',
+        heading: 'Clients',
         counterparty: 'Sam',
         status_line: 'Asked',
         ball: 'me',

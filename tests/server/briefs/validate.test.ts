@@ -11,7 +11,7 @@ const candidate = (ref: string, kind: Candidate['kind'] = 'email'): Candidate =>
 const item = (ref: string, extra = {}) => ({
   ref,
   tier: 'today',
-  heading: 'EverCrew',
+  heading: 'Projects',
   counterparty: 'Sam',
   status: 'Asked on Dec 20',
   ball: 'me',
@@ -20,7 +20,7 @@ const item = (ref: string, extra = {}) => ({
 const open = (thread_key: string): OpenItem => ({
   thread_key,
   tier: 'this_week',
-  heading: 'EverCrew',
+  heading: 'Projects',
   counterparty: 'Old',
   status_line: 'Still open',
   ball: 'them',
@@ -66,7 +66,7 @@ describe('validateReport', () => {
       ['2', 'Clients'],
       ['4', 'Clients'],
       ['3', 'Other'],
-      ['1', 'EverCrew'],
+      ['1', 'Projects'],
     ]);
   });
 

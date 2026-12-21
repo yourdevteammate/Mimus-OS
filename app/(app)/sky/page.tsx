@@ -9,6 +9,7 @@ import { Suspense } from 'react';
 import { EmptyStateCard } from '../empty-state-card';
 import { ActivityRow } from './activity-row';
 import { AiSummaryCard, AiSummaryCardSkeleton } from './ai-summary-card';
+import { BriefCard } from './brief-card';
 import { DepartmentRow } from './department-row';
 import { KpiTile } from './kpi-tile';
 import { MoneyRow } from './money-row';
@@ -40,9 +41,14 @@ async function SkyContent() {
 
   const demo = await showsDemoData(context.workspaceId);
   const summaryCard = (
-    <Suspense fallback={<AiSummaryCardSkeleton />}>
-      <AiSummaryCard context={context} />
-    </Suspense>
+    <>
+      <Suspense fallback={null}>
+        <BriefCard context={context} />
+      </Suspense>
+      <Suspense fallback={<AiSummaryCardSkeleton />}>
+        <AiSummaryCard context={context} />
+      </Suspense>
+    </>
   );
   const todayCard = (
     <Suspense fallback={<TodayCardSkeleton />}>

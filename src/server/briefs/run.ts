@@ -2,7 +2,7 @@ import { createClientAsUser } from '@/src/db/asUser';
 import { createServiceClient } from '@/src/db/service';
 import { logAgentRequest } from '@/src/server/agent/logAgentRequest';
 import { createAiProvider } from '@/src/server/agent/providers';
-import type { AiProvider } from '@/src/server/agent/providers/types';
+import type { AiProvider, ModelTier } from '@/src/server/agent/providers/types';
 import { costUsd } from '@/src/server/agent/router/tiers';
 import { recordAgentSpend, resolveSpendCappedTier } from '@/src/server/billing/spendCaps';
 import { collect } from '@/src/server/briefs/collect';
@@ -59,7 +59,22 @@ async function writeReport(
   const coverage = await refresh(run);
 
   // From here on everything is read and written as the owner, under RLS.
-  const supabase = createClientAsUser(run.user_id);
+  const supabase = await createClientAsUser(run.user_id);
+  try {
+    await writeAsOwner(supabase, run, tier, model, coverage, now);
+  } finally {
+    await supabase.auth.signOut({ scope: 'local' });
+  }
+}
+
+async function writeAsOwner(
+  supabase: SupabaseClient,
+  run: BriefRun,
+  tier: ModelTier,
+  model: AiProvider,
+  coverage: string[],
+  now: Date,
+) {
   const { data } = await supabase
     .from('brief_settings')
     .select('headings, skip_meetings, instructions')

@@ -11,9 +11,10 @@ const REPORTS_PER_RUN = 3;
 
 // Writes the Morning briefs and EOD digests that are due. Called every five
 // minutes by Supabase pg_cron (migration 0040), which doesn't wait for the
-// work. Needs `Authorization: Bearer $CRON_SECRET`.
+// work. Needs `Authorization: Bearer $BRIEFS_CRON_SECRET`: its
+// own secret, because a copy also lives in Supabase Vault.
 export async function POST(request: NextRequest) {
-  const denied = cronAuthError(request);
+  const denied = cronAuthError(request, 'BRIEFS_CRON_SECRET');
   if (denied) return denied;
   const runs = await claimDueBriefs(REPORTS_PER_RUN);
   after(() => Promise.all(runs.map((run) => runBrief(run))));

@@ -9,6 +9,7 @@ import { SignOutButton } from '../sign-out-button';
 import { switchWorkspaceAction } from './workspace-actions';
 
 const LINKS = [
+  { href: '/briefs', label: 'Briefs' },
   { href: '/approvals', label: 'Approvals' },
   { href: '/settings/connections', label: 'Connections' },
   { href: '/settings/scheduling', label: 'Scheduling' },

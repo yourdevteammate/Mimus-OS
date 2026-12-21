@@ -6,6 +6,7 @@ import { runBrief } from '@/src/server/briefs/run';
 import type { BriefKind, BriefRun, ReportContent } from '@/src/server/briefs/types';
 import { getConnector } from '@/src/server/connectors/bootstrap';
 import { upsertEvent, upsertMessage, type NormalizedMessage } from '@/src/server/shared/normalize';
+import { AuthClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAgentFixture, type AgentFixture } from '../agent/fixtures';
 
@@ -160,11 +161,19 @@ describe('runBrief', () => {
 
   it('acts as the owner in the database: another user’s private rows do not exist', async () => {
     await mail(await fx.connect(fx.bob, 'google', 'email'), 'private');
-    const { data } = await createClientAsUser(fx.owner.id)
-      .from('messages')
-      .select('id')
-      .throwOnError();
+    const asOwner = await createClientAsUser(fx.owner.id);
+    const { data: who } = await asOwner.auth.getUser();
+    expect(who.user?.id).toBe(fx.owner.id);
+    const { data } = await asOwner.from('messages').select('id').throwOnError();
     expect(data).toEqual([]);
+  });
+
+  it('ends its own session when the run is over, and leaves the owner signed in', async () => {
+    const browser = await fx.signIn(fx.owner);
+    const signOut = vi.spyOn(AuthClient.prototype, 'signOut');
+    await write();
+    expect(signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' });
+    expect((await browser.auth.getUser()).data.user?.id).toBe(fx.owner.id);
   });
 
   it('never reads a skipped meeting, and leaves the transcript out of the others', async () => {

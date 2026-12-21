@@ -1,4 +1,9 @@
-export type BriefKind = 'morning' | 'eod';
+export type BriefKind = 'morning' | 'midday' | 'eod';
+export const BRIEF_NAMES: Record<BriefKind, string> = {
+  morning: 'Morning brief',
+  midday: 'Midday digest',
+  eod: 'EOD digest',
+};
 export const TIERS = ['today', 'this_week', 'sunday', 'radar'] as const;
 export type Tier = (typeof TIERS)[number];
 export type Ball = 'me' | 'them';
@@ -17,6 +22,7 @@ export interface BriefSettings {
   instructions: string;
   // Source keys (sources.ts) each report leaves out.
   morning_sources_off: string[];
+  midday_sources_off: string[];
   eod_sources_off: string[];
 }
 

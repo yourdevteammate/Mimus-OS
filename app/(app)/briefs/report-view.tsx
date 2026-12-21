@@ -18,6 +18,12 @@ const TIER_TITLES: Record<BriefKind, Record<Tier, string>> = {
     sunday: 'Sunday batch',
     radar: 'Waiting, nothing to do',
   },
+  midday: {
+    today: 'Rest of today',
+    this_week: 'This week',
+    sunday: 'Sunday batch',
+    radar: 'Radar',
+  },
   eod: {
     today: 'Tonight and tomorrow',
     this_week: 'This week',

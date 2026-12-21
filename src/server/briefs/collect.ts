@@ -128,13 +128,23 @@ export async function collect(
 
   const [emails, calls, slack, stripe, meetingContext] = await Promise.all([
     collectEmail(supabase, ofType('email'), states, openItems, {
-      since: new Date(now.getTime() - (run.kind === 'morning' ? 2 : 1) * DAY_MS),
+      // Midday: only what came in today.
+      since: new Date(
+        { morning: now.getTime() - 2 * DAY_MS, midday: start, eod: now.getTime() - DAY_MS }[
+          run.kind
+        ],
+      ),
       notes,
     }),
     collectCalls(supabase, ofType('meetings'), states, {
       since: new Date(run.kind === 'morning' ? start - DAY_MS : start),
     }),
-    collectSlack(supabase, ofType('slack'), states, new Date(now.getTime() - DAY_MS)),
+    collectSlack(
+      supabase,
+      ofType('slack'),
+      states,
+      new Date(run.kind === 'midday' ? start : now.getTime() - DAY_MS),
+    ),
     run.kind === 'morning'
       ? collectStripe(supabase, run, ofType('payments'), states, now)
       : { candidates: [], pulse: null, mrr: null },

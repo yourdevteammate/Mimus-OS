@@ -9,7 +9,7 @@ export const maxDuration = 300;
 // than that share a time.
 const REPORTS_PER_RUN = 3;
 
-// Writes the Morning briefs and EOD digests that are due. Called every five
+// Writes the Morning briefs, Midday digests and EOD digests that are due. Called every five
 // minutes by Supabase pg_cron (migration 0040), which doesn't wait for the
 // work. Needs `Authorization: Bearer $BRIEFS_CRON_SECRET`: its
 // own secret, because a copy also lives in Supabase Vault.

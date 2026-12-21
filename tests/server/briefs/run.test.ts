@@ -404,6 +404,45 @@ describe('runBrief', () => {
     );
   });
 
+  it('writes a midday digest from today only, without Stripe, from its own sources', async () => {
+    const stripe = await fx.connect(fx.owner, 'stripe', 'payments');
+    await service
+      .from('accounting_records')
+      .insert({
+        workspace_id: fx.workspaceId,
+        connected_account_id: stripe,
+        entity: 'StripeCharge',
+        provider_id: 'ch_bad',
+        currency: 'usd',
+        txn_date: '2026-12-21',
+        raw: { status: 'failed' },
+        total: 497,
+      })
+      .throwOnError();
+    // NOW is 07:00 in Los Angeles: 3 hours ago is today, 10 hours ago is yesterday.
+    await mail(email, 'today');
+    await mail(email, 'yesterday', { sentAt: hoursAgo(10) });
+
+    const midday = await write(listAll, 'midday');
+    expect(midday.status).toBe('ok');
+    expect(prompts[0].system).toContain('Midday digest');
+    expect(JSON.parse(promptText()).candidates.map((c: { ref: string }) => c.ref)).toEqual([
+      `email:${email}:t-today`,
+    ]);
+    const { data: log } = await service
+      .from('agent_logs')
+      .select('nature')
+      .eq('workspace_id', fx.workspaceId)
+      .single()
+      .throwOnError();
+    expect(log).toEqual({ nature: 'midday_digest' });
+
+    await set({ midday_sources_off: ['google/email'] });
+    await mail(email, 'later');
+    await write(listAll, 'midday', '2026-12-23');
+    expect(JSON.parse(promptText()).candidates).toEqual([]);
+  });
+
   it('marks the run failed when the report is unusable, and still bills it', async () => {
     const run = await claim();
     await runBrief(run, {

@@ -187,7 +187,7 @@ Plan of record:
 - `src/server/agent/providers/{types,openai}.ts`, `router/{classifier,tiers,escalate}.ts`, `modules/*`, `tools/*` (searchMessages, searchEvents, slackSearch, draftEmail, proposeMeetingTimes), `src/server/billing/spendCaps.ts`.
 - Tests first: router classification test; tool test asserting a Member's search call never returns another Member's Private-visibility data even on a crafted prompt-injection attempt (**the test must prove the database rejected the row, not that the model declined**); spend-cap tier-drop test.
 - DoD: a free-text question resolves via Who→Router→Tools→Answer with tappable sources, logged to `agent_logs`.
-- **External account needed:** OpenAI API key (managed by default; bring-your-own-key stores an encrypted key per workspace).
+- **External account needed:** OpenAI API key, managed by Mimus for every customer. Customers never bring their own AI key (decided 2026-12-22).
 
 ### Work outside the milestone plan
 

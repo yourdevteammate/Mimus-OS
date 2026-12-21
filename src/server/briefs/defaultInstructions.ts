@@ -2,7 +2,7 @@
 // in Brief settings. Shown to every customer, so nothing here may name a
 // real person, client or invoice. The rules an owner can't change are in
 // prompt.ts.
-export const DEFAULT_INSTRUCTIONS = `RULES FOR BOTH REPORTS
+export const DEFAULT_INSTRUCTIONS = `RULES FOR EVERY REPORT
 
 STYLE
 - No em dashes, no emojis, no hype. Short declarative lines.
@@ -76,6 +76,13 @@ STRIPE
 - A failed charge older than 48 hours, or any money past due, goes in TODAY and is critical.
 - A card expiring within 30 days goes in THIS WEEK.
 - Give the customer, amount, reason and next step.
+
+
+MIDDAY DIGEST ONLY
+
+- Only what came in or changed since this morning's brief.
+- TODAY means the rest of today.
+- Use this morning's names for items it carries forward.
 
 
 EOD DIGEST ONLY

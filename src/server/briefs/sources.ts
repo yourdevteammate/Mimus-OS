@@ -6,8 +6,8 @@ type SourceAccount = { provider: string; account_type: string };
 
 export const sourceKey = (account: SourceAccount) => `${account.provider}/${account.account_type}`;
 
-const BOTH: BriefKind[] = ['morning', 'eod'];
-const source = (provider: Provider, accountType: AccountType, kinds = BOTH) => ({
+const ALL: BriefKind[] = ['morning', 'midday', 'eod'];
+const source = (provider: Provider, accountType: AccountType, kinds = ALL) => ({
   key: sourceKey({ provider, account_type: accountType }),
   label: connectionLabel(provider, accountType),
   kinds,

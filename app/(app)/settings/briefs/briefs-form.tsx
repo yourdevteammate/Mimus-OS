@@ -5,8 +5,14 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { BriefPreferences } from '@/src/server/briefs/settings';
 import { SOURCES } from '@/src/server/briefs/sources';
+import { BRIEF_NAMES, type BriefKind } from '@/src/server/briefs/types';
 import { saveBriefs } from './actions';
 import { InstructionsEditor } from './instructions-editor';
+
+const REPORTS = (['morning', 'midday', 'eod'] as const).map((kind) => ({
+  kind,
+  name: BRIEF_NAMES[kind],
+}));
 
 const inputClass =
   'rounded-md border border-line-muted bg-paper-raised px-3 py-2 text-sm text-ink disabled:opacity-50';
@@ -46,40 +52,25 @@ export function BriefsForm({
     >
       <fieldset className="flex flex-col gap-4">
         <legend className="mb-2 text-lg font-semibold text-ink">Reports</legend>
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="flex w-40 items-center gap-2 text-sm text-ink">
+        {REPORTS.map(({ kind, name }) => (
+          <div key={kind} className="flex flex-wrap items-center gap-4">
+            <label className="flex w-40 items-center gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={settings[`${kind}Enabled`]}
+                onChange={(event) => set(`${kind}Enabled`, event.target.checked)}
+              />
+              {name}
+            </label>
             <input
-              type="checkbox"
-              checked={settings.morningEnabled}
-              onChange={(event) => set('morningEnabled', event.target.checked)}
+              type="time"
+              aria-label={`${name} time`}
+              className={inputClass}
+              value={settings[`${kind}Time`]}
+              onChange={(event) => set(`${kind}Time`, event.target.value)}
             />
-            Morning brief
-          </label>
-          <input
-            type="time"
-            aria-label="Morning brief time"
-            className={inputClass}
-            value={settings.morningTime}
-            onChange={(event) => set('morningTime', event.target.value)}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="flex w-40 items-center gap-2 text-sm text-ink">
-            <input
-              type="checkbox"
-              checked={settings.eodEnabled}
-              onChange={(event) => set('eodEnabled', event.target.checked)}
-            />
-            EOD digest
-          </label>
-          <input
-            type="time"
-            aria-label="EOD digest time"
-            className={inputClass}
-            value={settings.eodTime}
-            onChange={(event) => set('eodTime', event.target.value)}
-          />
-        </div>
+          </div>
+        ))}
       </fieldset>
 
       <SourcesFieldset settings={settings} connected={connected} set={set} />
@@ -116,12 +107,12 @@ function SourcesFieldset({
 }: {
   settings: BriefPreferences;
   connected: string[];
-  set: (key: 'morningSourcesOff' | 'eodSourcesOff', value: string[]) => void;
+  set: (key: `${BriefKind}SourcesOff`, value: string[]) => void;
 }) {
-  const columns = [
-    { kind: 'morning', name: 'Morning brief', field: 'morningSourcesOff' },
-    { kind: 'eod', name: 'EOD digest', field: 'eodSourcesOff' },
-  ] as const;
+  const columns = REPORTS.map((report) => ({
+    ...report,
+    field: `${report.kind}SourcesOff` as const,
+  }));
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1 text-lg font-semibold text-ink">Sources</legend>

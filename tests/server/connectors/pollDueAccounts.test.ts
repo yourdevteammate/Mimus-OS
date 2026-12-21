@@ -108,6 +108,32 @@ describe('pollDueAccounts', () => {
     expect(poll).toHaveBeenCalledWith(due);
   });
 
+  it('polls an imported account that was never polled before', async () => {
+    const [due] = await makeAccounts([{ lastSyncedAt: LONG_AGO }]);
+    await supabase
+      .from('connected_accounts')
+      .update({ last_synced_at: null })
+      .eq('id', due)
+      .throwOnError();
+
+    expect((await pollDueAccounts('calendly', { now: NOW })).polled).toContain(due);
+  });
+
+  it('flags an account whose access was revoked, so Settings offers Reconnect', async () => {
+    const [due] = await makeAccounts([{ lastSyncedAt: LONG_AGO }]);
+    poll.mockRejectedValue(Object.assign(new Error('revoked'), { code: 'invalid_grant' }));
+
+    expect((await pollDueAccounts('calendly', { now: NOW })).failed).toContain(due);
+
+    const { data } = await supabase
+      .from('connected_accounts')
+      .select('status')
+      .eq('id', due)
+      .single()
+      .throwOnError();
+    expect(data!.status).toBe('needs_reauth');
+  });
+
   it('skips accounts that synced recently, have a webhook, need reconnecting or never finished importing', async () => {
     await makeAccounts([
       { lastSyncedAt: JUST_NOW },

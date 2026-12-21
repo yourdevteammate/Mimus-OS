@@ -1,8 +1,9 @@
 // Re-syncs one provider's accounts that have no webhook subscription:
-// Calendly's Free plan has none, and QuickBooks' and Stripe's daily
-// catch-ups run here too. Kept at the connectors root, like resumeBackfills.ts, so the cron
+// Calendly's Free plan has none, and Google's, QuickBooks' and Stripe's
+// daily catch-ups run here too. Kept at the connectors root, like resumeBackfills.ts, so the cron
 // routes can import it.
 import { createServiceClient } from '@/src/db/service';
+import { markNeedsReauthIfRevoked } from '@/src/server/connectors/authErrors';
 import { getConnector } from '@/src/server/connectors/bootstrap';
 
 // An account synced more recently than this isn't due again yet.
@@ -12,7 +13,7 @@ const POLL_INTERVAL_MS = 10 * 60 * 1000;
 // left to resume-backfills, and accounts that need reconnecting are
 // skipped (the token refresh that failed for them would only fail again).
 export async function pollDueAccounts(
-  provider: 'calendly' | 'quickbooks' | 'stripe' | 'fireflies' | 'granola',
+  provider: 'google' | 'calendly' | 'quickbooks' | 'stripe' | 'fireflies' | 'granola',
   { limit = 10, now = new Date() }: { limit?: number; now?: Date } = {},
 ): Promise<{ polled: string[]; failed: string[] }> {
   const supabase = createServiceClient();
@@ -22,7 +23,11 @@ export async function pollDueAccounts(
     .eq('provider', provider)
     .eq('status', 'connected')
     .is('watch_channel_id', null)
-    .lt('last_synced_at', new Date(now.getTime() - POLL_INTERVAL_MS).toISOString())
+    .not('backfill_completed_at', 'is', null)
+    // Null: imported before its provider had a poll (Google).
+    .or(
+      `last_synced_at.is.null,last_synced_at.lt.${new Date(now.getTime() - POLL_INTERVAL_MS).toISOString()}`,
+    )
     // A failed poll leaves last_synced_at old; ordering by the last attempt
     // first stops a few failing accounts from taking every run's slots.
     .order('last_attempt_at', { ascending: true, nullsFirst: true })
@@ -45,6 +50,7 @@ export async function pollDueAccounts(
       polled.push(account.id);
     } catch (err) {
       console.error(`Polling ${provider} account ${account.id} failed`, err);
+      await markNeedsReauthIfRevoked(err, account.id);
       failed.push(account.id);
     }
   }

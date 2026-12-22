@@ -16,7 +16,8 @@ import {
 import type { NormalizedPerson } from '@/src/server/shared/normalize';
 
 // Granola connections made by OAuth read through its MCP server:
-// list_meetings for a date range, get_meetings for the summaries (in
+// list_meetings for a date range (marked deprecated in favour of
+// search_meetings, but still served, and the one that lists a range), get_meetings for the summaries (in
 // batches), get_meeting_transcript per meeting. Granola's free plan has no
 // transcripts and keeps 30 days; Mimus imports whatever the plan returns.
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -29,6 +30,7 @@ interface ListedMeeting {
   id: string;
   title: string | null;
   date: string | null;
+  url: string | null;
   organizer?: NormalizedPerson;
   attendees: NormalizedPerson[];
   summary: string | null;
@@ -45,22 +47,26 @@ const ENTITIES: Record<string, string> = {
 const decode = (text: string) =>
   text.replace(/&(?:amp|lt|gt|quot|apos|#39);/g, (entity) => ENTITIES[entity]);
 
-// "Ceo (note creator) from Acme <ceo@acme.com>, Jane Buyer <jane@buyer.com>"
-function parseParticipants(text: string) {
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+
+// "Ceo (note creator) from Acme (ceo@acme.com), Jane Buyer (jane@buyer.com)",
+// or bare addresses; angle brackets are read too.
+function parseParticipants(text: string, organizerEmail?: string) {
   let organizer: NormalizedPerson | undefined;
   const attendees: NormalizedPerson[] = [];
-  for (const part of text.split(/,(?![^<]*>)/)) {
-    const email = /<([^<>\s@]+@[^<>\s]+)>/.exec(part)?.[1];
+  for (const part of text.split(/,(?![^(<]*[)>])/)) {
+    const email = EMAIL.exec(part)?.[0];
     const displayName = part
-      .replace(/<[^>]*>/g, '')
-      .replace(/\([^)]*\)/g, '')
+      .replace(/[(<][^)>]*[)>]/g, '')
+      .replace(EMAIL, '')
       .replace(/\sfrom\s.*$/, '')
       .trim();
     if (!email && !displayName) continue;
     const person = { email, displayName: displayName || undefined };
-    if (/\(note creator\)/.test(part)) organizer = person;
+    if (/\(note creator\)/.test(part) || (email && email === organizerEmail)) organizer = person;
     attendees.push(person);
   }
+  if (!organizer && organizerEmail) organizer = { email: organizerEmail, displayName: undefined };
   return { organizer, attendees };
 }
 
@@ -75,8 +81,12 @@ function fromTags(text: string): ListedMeeting[] {
     return {
       id: attr.id,
       title: attr.title ?? null,
-      date: attr.date ?? null,
-      ...parseParticipants(child('known_participants') ?? child('participants') ?? ''),
+      date: attr.meeting_at ?? attr.date ?? null,
+      url: attr.url?.startsWith('https://') ? attr.url : null,
+      ...parseParticipants(
+        decode(child('known_participants') ?? child('participants') ?? ''),
+        EMAIL.exec(attr.organizer ?? '')?.[0],
+      ),
       summary: summary === null ? null : decode(summary),
     };
   });
@@ -86,6 +96,8 @@ type JsonMeeting = {
   id?: unknown;
   title?: string | null;
   date?: string;
+  meeting_at?: string;
+  url?: unknown;
   start_time?: string;
   created_at?: string;
   summary?: string | null;
@@ -101,7 +113,8 @@ function fromJson(value: unknown): ListedMeeting[] | null {
   return (list as JsonMeeting[]).map((m) => ({
     id: m.id as string,
     title: m.title ?? null,
-    date: m.date ?? m.start_time ?? m.created_at ?? null,
+    date: m.meeting_at ?? m.date ?? m.start_time ?? m.created_at ?? null,
+    url: typeof m.url === 'string' && m.url.startsWith('https://') ? m.url : null,
     attendees: (m.attendees ?? m.participants ?? []).map((p) =>
       typeof p === 'string'
         ? p.includes('@')
@@ -198,8 +211,7 @@ async function importRange(connectedAccountId: string, from: Date, backfill: boo
         transcript: await readTranscript(session, meeting.id),
         organizer: meeting.organizer,
         attendees: meeting.attendees,
-        // MCP gives no link to the note.
-        url: null,
+        url: meeting.url,
       });
     }
   }

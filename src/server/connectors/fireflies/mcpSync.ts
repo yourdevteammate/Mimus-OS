@@ -26,10 +26,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // A webhook's meeting is looked for this far back; older ones wait for the poll.
 const WEBHOOK_LOOKBACK_MS = 14 * DAY_MS;
 
+// The MCP reply spells some GraphQL fields in camelCase, and its summary
+// has no overview: the short summary stands in for it.
 type Item = Partial<Omit<Transcript, 'summary'>> & {
   date?: number | string | null;
+  organizerEmail?: string | null;
+  meetingAttendees?: Transcript['meeting_attendees'];
   participants?: string[] | null;
-  summary?: Transcript['summary'] | string | null;
+  summary?: Partial<NonNullable<Transcript['summary']>> | string | null;
 };
 
 function isoDate(value: unknown): string | null {
@@ -56,15 +60,22 @@ export function parseTranscripts(text: string): Transcript[] {
       id: item.id,
       title: item.title ?? null,
       dateString: date,
-      organizer_email: item.organizer_email ?? null,
+      organizer_email: item.organizer_email ?? item.organizerEmail ?? null,
       transcript_url: item.transcript_url ?? null,
       meeting_attendees:
         item.meeting_attendees ??
+        item.meetingAttendees ??
         (item.participants ?? []).map((email) => ({ displayName: null, email, name: null })),
       summary:
         typeof item.summary === 'string'
           ? { overview: item.summary, short_summary: null, action_items: null }
-          : (item.summary ?? null),
+          : item.summary
+            ? {
+                overview: item.summary.overview ?? item.summary.short_summary ?? null,
+                short_summary: item.summary.short_summary ?? null,
+                action_items: item.summary.action_items ?? null,
+              }
+            : null,
       sentences: null,
     };
   });

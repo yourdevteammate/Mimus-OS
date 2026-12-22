@@ -21,6 +21,8 @@ export { isGoogleConfigured } from '@/src/server/connectors/google/oauth';
 export { isSlackConfigured } from '@/src/server/connectors/slack/oauth';
 export { isQuickbooksConfigured } from '@/src/server/connectors/quickbooks/oauth';
 export { isStripeConfigured } from '@/src/server/connectors/stripe/oauth';
+// Fireflies and Granola sign in through their MCP servers' OAuth.
+export { isMcpOAuthConfigured } from '@/src/server/connectors/mcpOAuth';
 // The connections page's paste-a-key Stripe form needs no app-level config.
 export { completeStripeKeyConnection } from '@/src/server/connectors/stripe/connect';
 // Meeting-notes connections are paste-a-key too; Granola's webhook is

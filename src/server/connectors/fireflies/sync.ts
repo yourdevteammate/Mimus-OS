@@ -10,7 +10,7 @@ import {
 const PAGE_SIZE = 50; // Fireflies' maximum
 // Fireflies can't list by "updated since", so a poll re-reads the last two
 // days: that catches summaries that finish after the meeting was first seen.
-const POLL_OVERLAP_MS = 2 * 24 * 60 * 60 * 1000;
+export const POLL_OVERLAP_MS = 2 * 24 * 60 * 60 * 1000;
 
 const FIELDS = `
   id title dateString organizer_email transcript_url
@@ -19,7 +19,7 @@ const FIELDS = `
   sentences { speaker_name text }
 `;
 
-interface Transcript {
+export interface Transcript {
   id: string;
   title: string | null;
   dateString: string | null;

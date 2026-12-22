@@ -9,3 +9,8 @@ export const SLACK_OAUTH_NONCE_COOKIE = 'mimus-slack-oauth-nonce';
 export const CALENDLY_OAUTH_NONCE_COOKIE = 'mimus-calendly-oauth-nonce';
 export const QUICKBOOKS_OAUTH_NONCE_COOKIE = 'mimus-quickbooks-oauth-nonce';
 export const STRIPE_OAUTH_NONCE_COOKIE = 'mimus-stripe-oauth-nonce';
+// Fireflies and Granola keep the PKCE verifier beside the nonce, as JSON.
+export const MEETING_NOTES_OAUTH_COOKIE = {
+  fireflies: 'mimus-fireflies-oauth',
+  granola: 'mimus-granola-oauth',
+} as const;

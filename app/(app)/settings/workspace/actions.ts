@@ -65,3 +65,17 @@ export async function saveWorkspaceNames(
   revalidatePath('/', 'layout');
   return { error: null, saved: true };
 }
+
+// Turns on one of the fixed departments this workspace doesn't use yet.
+// RLS (migration 0044) lets only an Owner add one, and nobody remove one.
+export async function addDepartment(slug: string): Promise<void> {
+  const context = await getCurrentWorkspaceContext();
+  if (!context || context.role !== 'owner') return;
+  if (!DEPARTMENTS.some((department) => department.slug === slug)) return;
+
+  await context.supabase
+    .from('workspace_departments')
+    .upsert({ workspace_id: context.workspaceId, slug }, { ignoreDuplicates: true })
+    .throwOnError();
+  revalidatePath('/', 'layout');
+}

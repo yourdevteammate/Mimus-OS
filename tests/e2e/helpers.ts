@@ -174,9 +174,23 @@ export async function signIn(
   }
 }
 
+// "Next" is client-side: a click before hydration does nothing, so retry.
+export async function nextOnboardingStep(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Next', exact: true }).click({ timeout: 2000 });
+    await expect(page.getByRole('button', { name: 'Create company' })).toBeVisible({
+      timeout: 2000,
+    });
+  }).toPass();
+}
+
+// Company, then departments (all five, as given), then skips connecting.
 export async function completeOnboardingOnPage(page: Page, companyName: string): Promise<void> {
   await page.getByLabel('Company name').fill(companyName);
+  await nextOnboardingStep(page);
   await page.getByRole('button', { name: 'Create company' }).click();
+  await page.waitForURL((url) => url.pathname === '/onboarding/connect');
+  await page.getByRole('link', { name: 'Skip for now' }).click();
   await page.waitForURL((url) => url.pathname === '/sky');
 }
 

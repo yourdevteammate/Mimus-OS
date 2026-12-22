@@ -6,6 +6,7 @@ import {
   completeOnboardingOnPage,
   enterCode,
   latestEmailCode,
+  nextOnboardingStep,
   signIn,
   TEST_PASSWORD,
 } from './helpers';
@@ -41,9 +42,14 @@ test('a new user names their company before reaching the app', async ({ page }) 
 
   // A blank name is rejected with a message, not a crash.
   await page.getByLabel('Company name').fill('   ');
-  await page.getByRole('button', { name: 'Create company' }).click();
-  // Scoped to the form: Next's route announcer is also role=alert.
-  await expect(page.locator('form').getByRole('alert')).toHaveText('Company name is required');
+  // Scoped to the form: Next's route announcer is also role=alert. Retried:
+  // a click before hydration does nothing.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page.locator('form').getByRole('alert')).toHaveText('Company name is required', {
+      timeout: 2000,
+    });
+  }).toPass();
 
   await page.getByLabel('Workspace name').fill('Leadership');
   await completeOnboardingOnPage(page, 'Northwind Traders');
@@ -61,6 +67,46 @@ test('a new user names their company before reaching the app', async ({ page }) 
   await expect(page).toHaveURL(/\/sky$/);
   await page.goto('/onboarding');
   await expect(page.getByRole('heading', { name: 'Create a new company' })).toBeVisible();
+});
+
+test('a new owner picks and renames departments, then can only add more', async ({ page }) => {
+  const email = `e2e-onboarding-depts-${Date.now()}@example.com`;
+  await signIn(page, email, { onboard: false });
+
+  await page.getByLabel('Company name').fill('Fabrikam');
+  await nextOnboardingStep(page);
+  await page.getByRole('checkbox', { name: 'Finance' }).uncheck();
+  await page.getByRole('checkbox', { name: 'Marketing' }).uncheck();
+  await page.getByLabel('Name for People').fill('Team');
+  await page.getByRole('button', { name: 'Create company' }).click();
+
+  await expect(page).toHaveURL(/\/onboarding\/connect$/);
+  await expect(page.getByRole('link', { name: 'Connect Google' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Connect Microsoft' })).toBeVisible();
+  await page.getByRole('link', { name: 'Skip for now' }).click();
+  await expect(page).toHaveURL(/\/sky$/);
+
+  const [{ workspace_id: workspaceId }] = await membershipsOf(email);
+  const { data } = await createServiceClient()
+    .from('workspace_departments')
+    .select('slug')
+    .eq('workspace_id', workspaceId)
+    .order('slug')
+    .throwOnError();
+  expect(data).toEqual([{ slug: 'operations' }, { slug: 'people' }, { slug: 'sales' }]);
+
+  // A department it doesn't use opens the first one it does.
+  await page.goto('/canopy/finance');
+  await expect(page).toHaveURL(/\/canopy\/sales$/);
+  await expect(page.getByRole('link', { name: 'Team', exact: true })).toBeVisible();
+
+  await page.goto('/settings/workspace');
+  await expect(page.getByRole('button', { name: /remove/i })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add Finance' }).click();
+  await expect(page.getByRole('button', { name: 'Add Finance' })).toHaveCount(0);
+  await expect(page.getByLabel('Finance')).toHaveValue('Finance');
+  await page.goto('/canopy/finance');
+  await expect(page).toHaveURL(/\/canopy\/finance$/);
 });
 
 test('an invitee joins the inviting workspace without ever seeing onboarding', async ({ page }) => {

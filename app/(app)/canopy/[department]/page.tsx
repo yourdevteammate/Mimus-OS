@@ -3,8 +3,8 @@ import { getDepartments } from '@/src/server/workspaces/departments';
 import { getStripeSummary } from '@/src/server/finance/stripe';
 import { showsDemoData } from '@/src/server/workspaces/demoData';
 import { getCurrentWorkspaceContext } from '@/src/server/workspaces/getCurrentWorkspaceContext';
-import { getDealsForDepartment, getDepartmentBySlug, type DepartmentSlug } from '@/src/mock';
-import { redirect } from 'next/navigation';
+import { getDealsForDepartment, type DepartmentSlug } from '@/src/mock';
+import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { EmptyStateCard } from '../../empty-state-card';
@@ -34,17 +34,19 @@ async function CanopyDepartmentContent({
 }) {
   await connection();
   const { department: slug } = await paramsPromise;
-  if (!getDepartmentBySlug(slug)) {
-    redirect('/canopy/sales');
-  }
 
   const context = await getCurrentWorkspaceContext();
   if (!context) {
-    redirect(`/sign-in?next=/canopy/${slug}`);
+    redirect(`/sign-in?next=/canopy/${encodeURIComponent(slug)}`);
   }
 
   const departments = await getDepartments(context.supabase, context.workspaceId);
-  const department = departments.find((d) => d.slug === slug)!;
+  const department = departments.find((d) => d.slug === slug);
+  // Unknown, or not one this workspace uses: open the first one it does.
+  if (!department) {
+    if (!departments.length) notFound();
+    redirect(`/canopy/${departments[0].slug}`);
+  }
 
   // Real books beat sample data once the user can see a QuickBooks or Stripe connection.
   const [receivables, stripe] =

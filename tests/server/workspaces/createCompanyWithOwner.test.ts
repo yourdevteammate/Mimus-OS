@@ -47,6 +47,27 @@ describe('createCompanyWithOwner', () => {
     ]);
   });
 
+  it('keeps only the departments picked, and needs at least one', async () => {
+    const userId = await newUser();
+    const workspaceId = await createCompanyWithOwner({
+      userId,
+      companyName: 'Northwind',
+      workspaceName: 'General',
+      departments: ['people', 'sales'],
+    });
+    const { data } = await supabase
+      .from('workspace_departments')
+      .select('slug')
+      .eq('workspace_id', workspaceId)
+      .order('slug')
+      .throwOnError();
+    expect(data).toEqual([{ slug: 'people' }, { slug: 'sales' }]);
+
+    await expect(
+      createCompanyWithOwner({ userId, companyName: 'Co', workspaceName: 'G', departments: [] }),
+    ).rejects.toThrow('Pick at least one department');
+  });
+
   it('rejects a blank company name with a message the form can show', async () => {
     const userId = await newUser();
 

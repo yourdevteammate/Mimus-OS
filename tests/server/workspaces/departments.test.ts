@@ -40,4 +40,18 @@ describe('getDepartments', () => {
     expect(departments[0]).toEqual({ ...DEPARTMENTS[0], name: 'Revenue' });
     expect(departments.slice(1)).toEqual(DEPARTMENTS.slice(1));
   });
+
+  it('leaves out departments the workspace does not use', async () => {
+    const workspaceId = await makeWorkspace();
+    await supabase
+      .from('workspace_departments')
+      .delete()
+      .eq('workspace_id', workspaceId)
+      .in('slug', ['finance', 'marketing'])
+      .throwOnError();
+
+    const departments = await getDepartments(supabase, workspaceId);
+
+    expect(departments.map((d) => d.slug)).toEqual(['sales', 'operations', 'people']);
+  });
 });

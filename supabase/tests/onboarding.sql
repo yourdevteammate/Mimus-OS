@@ -25,9 +25,9 @@ select is(
 );
 
 -- Privileges.
-select has_function('public', 'create_company_with_owner', array['uuid', 'text', 'text'], 'create_company_with_owner(uuid, text, text) exists');
-select is(has_function_privilege('anon', 'create_company_with_owner(uuid, text, text)', 'execute'), false, 'anon cannot execute create_company_with_owner');
-select is(has_function_privilege('authenticated', 'create_company_with_owner(uuid, text, text)', 'execute'), false, 'authenticated cannot execute create_company_with_owner');
+select has_function('public', 'create_company_with_owner', array['uuid', 'text', 'text', 'text[]'], 'create_company_with_owner(uuid, text, text, text[]) exists');
+select is(has_function_privilege('anon', 'create_company_with_owner(uuid, text, text, text[])', 'execute'), false, 'anon cannot execute create_company_with_owner');
+select is(has_function_privilege('authenticated', 'create_company_with_owner(uuid, text, text, text[])', 'execute'), false, 'authenticated cannot execute create_company_with_owner');
 
 -- Creating a company.
 select isnt(

@@ -39,6 +39,8 @@ export interface OAuthCallbackParams {
   // True when the user is granting the extra send-and-book permissions
   // (see writeScopes.ts), not making a first, read-only connection.
   write?: boolean;
+  // PKCE: the verifier whose challenge went into the auth URL (Fireflies, Granola).
+  codeVerifier?: string;
 }
 
 export interface AuthUrlOptions {
@@ -46,6 +48,8 @@ export interface AuthUrlOptions {
   write?: boolean;
   // Preselect the account, so the extra permissions go to the right one.
   loginHint?: string;
+  // PKCE, for providers that use it (Fireflies, Granola).
+  codeVerifier?: string;
 }
 
 // A reply to a message Mimus stored, sent from the account it arrived in.

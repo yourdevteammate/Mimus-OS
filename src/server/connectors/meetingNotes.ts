@@ -65,7 +65,7 @@ export async function deleteMeetingNote(connectedAccountId: string, providerId: 
 export async function readMeetingAccount(connectedAccountId: string) {
   const { data } = await createServiceClient()
     .from('connected_accounts')
-    .select('workspace_id, status, last_synced_at, provider_team_id')
+    .select('workspace_id, status, last_synced_at, provider_team_id, scopes')
     .eq('id', connectedAccountId)
     .single()
     .throwOnError();
@@ -74,7 +74,35 @@ export async function readMeetingAccount(connectedAccountId: string) {
     status: string;
     last_synced_at: string | null;
     provider_team_id: string | null;
+    // Set for an OAuth (MCP) connection, null for a pasted key.
+    scopes: string[] | null;
   };
+}
+
+// Ids already imported: a resumed first import skips them, so one stopped
+// by a rate limit makes progress each run.
+export async function storedMeetingIds(connectedAccountId: string): Promise<Set<string>> {
+  const { data } = await createServiceClient()
+    .from('messages')
+    .select('provider_message_id')
+    .eq('connected_account_id', connectedAccountId)
+    .throwOnError();
+  return new Set((data ?? []).map((row) => row.provider_message_id as string));
+}
+
+// The transcript lines MCP tools return ("[00:05 - 00:08] Name: text",
+// "Name: text"), as speaker and text; a line with no speaker is kept as is.
+export function parseTranscriptLines(text: string): MeetingNote['transcript'] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const match = /^(?:\[[^\]]*\]\s*)?([^:[\]]{1,80}):\s+(.+)$/.exec(line);
+      return match
+        ? { speaker: match[1].trim(), text: match[2].trim() }
+        : { speaker: null, text: line.replace(/^\[[^\]]*\]\s*/, '') };
+    });
 }
 
 export async function markMeetingsSynced(connectedAccountId: string, now: Date, backfill: boolean) {

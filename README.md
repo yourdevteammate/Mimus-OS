@@ -150,7 +150,12 @@ The figures show on Sky (owner money row), Canopy → Finance and through the AI
 
 ### Meeting notes: Fireflies and Granola
 
-Read-only, with no deployment setup. On Settings → Connections, a user pastes their own API key: **Fireflies** from Integrations → Fireflies API (any plan), **Granola** from Settings → Connect → API keys (Business or Enterprise plan only). The key is checked, stored encrypted like an access token with no refresh token, and the last 90 days import at once. A rejected key (`auth_failed` / `INVALID_API_KEY`) marks the account `needs_reauth`. To reconnect, paste a new key.
+Read-only. A user connects either one on Settings → Connections in one of two ways:
+
+- **Sign in (OAuth).** **Connect Fireflies** / **Connect Granola** appear once the deployment has a client (below). Neither regular API takes OAuth, so these connections read through each app's MCP server (`https://api.fireflies.ai/mcp`, `https://mcp.granola.ai/mcp`) with only read tools (`src/server/connectors/mcpClient.ts`). Granola's free plan shares the last 30 days without transcripts; Mimus imports what the plan returns.
+- **Paste an API key**, under "Use a Fireflies or Granola API key instead": **Fireflies** from Integrations → Fireflies API (any plan), **Granola** from Settings → Connect → API keys (Business or Enterprise only).
+
+Either way the last 90 days import at once, the connection starts Private, and the credentials are stored encrypted. OAuth connections keep their granted scopes in `connected_accounts.scopes`; that's how the code tells them from key connections (null). A rejected key or refused refresh marks the account `needs_reauth`; connecting again fixes it. Signing in to a Fireflies account connected by key switches it in place. Granola refuses that switch (its MCP and API meeting ids may differ, which would import every note twice): disconnect first.
 
 Each meeting becomes one `messages` row under a provider `fireflies`/`granola`, account_type `meetings` account (migration 0039), just as Slack messages do:
 
@@ -159,13 +164,24 @@ Each meeting becomes one `messages` row under a provider `fireflies`/`granola`, 
 - `body_text` holds the summary and action items, then the transcript as `Speaker: text` lines.
 - Attendees are stored as participants.
 
-Embedding, `semanticSearch`, the `searchMeetingNotes` agent tool and the messages RLS all apply unchanged, and every connection starts Private.
+Embedding, `semanticSearch`, the `searchMeetingNotes` agent tool and the messages RLS all apply unchanged.
 
 How new meetings arrive:
 
-- **Granola:** Mimus registers a personal-scope webhook through Granola's API on connect (HTTPS origins only, so not on localhost). It verifies deliveries with Standard Webhooks signatures. The endpoint id is kept in `provider_team_id`, and disconnecting deletes the endpoint.
-- **Fireflies:** Fireflies has no API for this. The person who connected it opens **Set up instant import** on the connection and pastes the shown URL and signing secret into Fireflies' webhook settings. The secret is generated per account, and unsigned deliveries are refused.
-- **Daily catch-up:** `/api/cron/poll-fireflies` and `/api/cron/poll-granola` catch anything a webhook missed, for both providers.
+- **Daily poll**, for every connection: `/api/cron/poll-fireflies` and `/api/cron/poll-granola`. OAuth connections have nothing faster except Fireflies' instant import below.
+- **Granola key connections:** Mimus registers a personal-scope webhook through Granola's API on connect (HTTPS origins only, so not on localhost). It verifies deliveries with Standard Webhooks signatures. The endpoint id is kept in `provider_team_id`, and disconnecting deletes the endpoint.
+- **Fireflies, either way:** Fireflies has no API for this. The person who connected it opens **Set up instant import** on the connection and pastes the shown URL and signing secret into Fireflies' webhook settings. The secret is generated per account, and unsigned deliveries are refused.
+
+**Setting up sign-in for an environment.** Both servers register clients themselves (dynamic client registration). Mimus registers a **secretless** client (PKCE only): Fireflies' client secrets expire after a day. Run once per environment and provider, with that environment's callback:
+
+```sh
+curl -s -X POST https://api.fireflies.ai/register -H 'content-type: application/json' -d '{"client_name":"Mimus","redirect_uris":["https://getmimus.io/api/connectors/fireflies/callback"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none","scope":"profile email"}'
+curl -s -X POST https://mcp-auth.granola.ai/oauth2/register -H 'content-type: application/json' -d '{"client_name":"Mimus","redirect_uris":["https://getmimus.io/api/connectors/granola/callback"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none","scope":"openid email profile offline_access"}'
+```
+
+Set the returned `client_id` as `FIREFLIES_OAUTH_CLIENT_ID` / `GRANOLA_OAUTH_CLIENT_ID`, and the callback URL as `FIREFLIES_OAUTH_REDIRECT_URI` / `GRANOLA_OAUTH_REDIRECT_URI`.
+
+Limits of OAuth connections: MCP lists no deletions, so a meeting deleted in Fireflies or Granola stays until the account is disconnected; the daily poll re-reads only the last two days, so older edits are missed; and MCP replies are made for AI assistants and can change shape. A reply Mimus can't read fails the import (logged with the reply's shape, never its text) rather than saving blank notes.
 
 ### Scheduling and approvals (Milestone 5)
 

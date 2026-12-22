@@ -8,9 +8,22 @@ import {
   pgByteaToBuffer,
 } from '@/src/server/crypto/tokenVault';
 
-// Connections made by pasting the provider's API key (Fireflies, Granola).
-// The key is stored like an access token with no refresh token, and used as
-// is until it's removed or the provider rejects it (then needs_reauth).
+// Meeting-notes connections (Fireflies, Granola). A pasted API key is
+// stored like an access token with no refresh token and no scopes, and used
+// as is until it's removed or the provider rejects it (then needs_reauth).
+// An OAuth sign-in (mcpOAuth.ts) stores its tokens and granted scopes the
+// same way: non-null scopes is what marks an OAuth connection.
+
+// The same account can't be connected both ways where the two read
+// different ids for the same meeting (Granola), or every note would import twice.
+export class ConnectionMethodConflictError extends Error {
+  constructor(label: string) {
+    super(
+      `This ${label} account is already connected another way. Disconnect it first, then connect it again.`,
+    );
+    this.name = 'ConnectionMethodConflictError';
+  }
+}
 
 export async function saveApiKeyConnection(params: {
   workspaceId: string;
@@ -19,7 +32,13 @@ export async function saveApiKeyConnection(params: {
   accountType: AccountType;
   externalAccountId: string;
   name: string | null;
+  // The API key, or an OAuth access token.
   apiKey: string;
+  refreshToken?: string | null;
+  // Granted OAuth scopes; leave out for a pasted key.
+  scopes?: string[] | null;
+  // Set for providers whose key and OAuth reads use different meeting ids.
+  refuseMethodSwitch?: string;
   // Generated only for a brand-new row: a reconnect keeps the secret the
   // user already pasted into the provider.
   newWebhookSecret?: () => string;
@@ -28,7 +47,9 @@ export async function saveApiKeyConnection(params: {
   const { ciphertext, keyVersion } = await encryptToken(params.apiKey);
   const secret = {
     encrypted_access_token: bufferToPgBytea(ciphertext),
-    encrypted_refresh_token: null,
+    encrypted_refresh_token: params.refreshToken
+      ? bufferToPgBytea((await encryptToken(params.refreshToken)).ciphertext)
+      : null,
     key_version: keyVersion,
     updated_at: new Date().toISOString(),
   };
@@ -37,7 +58,7 @@ export async function saveApiKeyConnection(params: {
   // needs_reauth) keeps the row, its visibility and the imported notes.
   const { data: existing } = await supabase
     .from('connected_accounts')
-    .select('id')
+    .select('id, scopes')
     .eq('workspace_id', params.workspaceId)
     .eq('owner_user_id', params.userId)
     .eq('provider', params.provider)
@@ -46,6 +67,11 @@ export async function saveApiKeyConnection(params: {
     .limit(1)
     .maybeSingle()
     .throwOnError();
+
+  const scopes = params.scopes ?? null;
+  if (existing && params.refuseMethodSwitch && Boolean(existing.scopes) !== Boolean(scopes)) {
+    throw new ConnectionMethodConflictError(params.refuseMethodSwitch);
+  }
 
   let accountId: string;
   if (existing) {
@@ -68,6 +94,7 @@ export async function saveApiKeyConnection(params: {
         account_type: params.accountType,
         visibility: 'private',
         external_account_id: params.externalAccountId,
+        scopes,
       })
       .select('id')
       .single()
@@ -85,7 +112,7 @@ export async function saveApiKeyConnection(params: {
 
   const { data: row } = await supabase
     .from('connected_accounts')
-    .update({ status: 'connected', provider_team_name: params.name })
+    .update({ status: 'connected', provider_team_name: params.name, scopes })
     .eq('id', accountId)
     .select('*')
     .single()

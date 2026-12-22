@@ -1,5 +1,6 @@
 import {
   isGoogleConfigured,
+  isMcpOAuthConfigured,
   isSlackConfigured,
   readWebhookSecret,
 } from '@/src/server/connectors/bootstrap';
@@ -73,6 +74,21 @@ const ERROR_MESSAGES: Record<string, string> = {
   stripe_invalid_state: 'That Stripe sign-in expired or came from another session. Try again.',
   stripe_connect_failed: "Couldn't finish connecting Stripe. Try again.",
   stripe_not_configured: "Stripe connection isn't set up on this deployment yet.",
+  fireflies_denied: 'Fireflies connection was cancelled.',
+  fireflies_invalid_state:
+    'That Fireflies sign-in expired or came from another session. Try again.',
+  fireflies_connect_failed: "Couldn't finish connecting Fireflies. Try again.",
+  fireflies_not_configured:
+    "Fireflies sign-in isn't set up on this deployment yet. Use an API key instead.",
+  fireflies_connected_by_key:
+    'That Fireflies account is already connected another way. Disconnect it first, then connect it again.',
+  granola_denied: 'Granola connection was cancelled.',
+  granola_invalid_state: 'That Granola sign-in expired or came from another session. Try again.',
+  granola_connect_failed: "Couldn't finish connecting Granola. Try again.",
+  granola_not_configured:
+    "Granola sign-in isn't set up on this deployment yet. Use an API key instead.",
+  granola_connected_by_key:
+    'That Granola account is already connected another way. Disconnect it first, then connect it again.',
 };
 
 const linkButton =
@@ -190,7 +206,22 @@ async function ConnectionsList({ searchParams }: { searchParams: SearchParams })
           <Link href="/api/connectors/stripe/start" className={linkButton}>
             Connect Stripe
           </Link>
+          {isMcpOAuthConfigured('fireflies') && (
+            <Link href="/api/connectors/fireflies/start" className={linkButton}>
+              Connect Fireflies
+            </Link>
+          )}
+          {isMcpOAuthConfigured('granola') && (
+            <Link href="/api/connectors/granola/start" className={linkButton}>
+              Connect Granola
+            </Link>
+          )}
         </div>
+        <p className="mt-3 max-w-2xl text-sm text-ink-muted">
+          Fireflies and Granola: sign in to import your meetings from the last 90 days, with
+          summaries, action items and transcripts. New meetings arrive once a day. Granola’s free
+          plan shares only the last 30 days, without transcripts.
+        </p>
         <div className="mt-6 flex flex-col gap-6">
           <KeyForm
             action={connectStripeWithKey}
@@ -199,20 +230,31 @@ async function ConnectionsList({ searchParams }: { searchParams: SearchParams })
             placeholder="rk_live_…"
             connectedNote="Connected. Your Stripe data is importing and shows on Sky and Canopy → Finance in a minute."
           />
-          <KeyForm
-            action={connectFirefliesWithKey}
-            title="Connect Fireflies meeting notes"
-            help="In Fireflies, open Integrations → Fireflies API and copy your API key. Mimus imports your meetings from the last 90 days: summaries, action items and transcripts."
-            placeholder="Fireflies API key"
-            connectedNote="Connected. Your meetings are importing. To get new meetings within minutes, open “Set up instant import” on the Fireflies connection above."
-          />
-          <KeyForm
-            action={connectGranolaWithKey}
-            title="Connect Granola meeting notes"
-            help="Needs a Granola Business or Enterprise plan. In Granola, open Settings → Connect → API keys and create a personal key. Mimus imports your notes from the last 90 days, and new notes as they’re written."
-            placeholder="grn_…"
-            connectedNote="Connected. Your Granola notes are importing and Sky can search them in a few minutes."
-          />
+          <details className="text-sm text-ink-muted">
+            <summary className="cursor-pointer font-medium text-accent-strong hover:text-accent">
+              Use a Fireflies or Granola API key instead
+            </summary>
+            <p className="mt-2 max-w-2xl">
+              A key also brings new meetings in within minutes: Granola’s right away, Fireflies’
+              once you set up instant import on the connection.
+            </p>
+            <div className="mt-4 flex flex-col gap-6">
+              <KeyForm
+                action={connectFirefliesWithKey}
+                title="Connect Fireflies meeting notes"
+                help="In Fireflies, open Integrations → Fireflies API and copy your API key. Mimus imports your meetings from the last 90 days: summaries, action items and transcripts."
+                placeholder="Fireflies API key"
+                connectedNote="Connected. Your meetings are importing. To get new meetings within minutes, open “Set up instant import” on the Fireflies connection above."
+              />
+              <KeyForm
+                action={connectGranolaWithKey}
+                title="Connect Granola meeting notes"
+                help="Needs a Granola Business or Enterprise plan. In Granola, open Settings → Connect → API keys and create a personal key. Mimus imports your notes from the last 90 days, and new notes as they’re written."
+                placeholder="grn_…"
+                connectedNote="Connected. Your Granola notes are importing and Sky can search them in a few minutes."
+              />
+            </div>
+          </details>
         </div>
       </Card>
     </div>

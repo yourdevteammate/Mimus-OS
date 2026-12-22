@@ -1,4 +1,5 @@
 import { readWebhookSecret } from '@/src/server/connectors/apiKeyConnection';
+import { syncFirefliesMeetingMcp } from '@/src/server/connectors/fireflies/mcpSync';
 import { syncFirefliesMeeting } from '@/src/server/connectors/fireflies/sync';
 import { readMeetingAccount } from '@/src/server/connectors/meetingNotes';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -34,11 +35,15 @@ export async function handleFirefliesWebhook(request: Request): Promise<Response
     return new Response(null, { status: 200 });
   }
   // A key that needs reconnecting would only fail again; the poll catches up after.
-  if ((await readMeetingAccount(accountId)).status !== 'connected') {
+  const account = await readMeetingAccount(accountId);
+  if (account.status !== 'connected') {
     return new Response(null, { status: 200 });
   }
   // Inline: one transcript read fits Fireflies' 30 s window. A failure
   // returns 500, so Fireflies retries.
-  await syncFirefliesMeeting(accountId, payload.meeting_id);
+  await (account.scopes ? syncFirefliesMeetingMcp : syncFirefliesMeeting)(
+    accountId,
+    payload.meeting_id,
+  );
   return new Response(null, { status: 200 });
 }

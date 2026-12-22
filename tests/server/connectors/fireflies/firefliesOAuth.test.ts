@@ -12,18 +12,23 @@ import {
   tokenEndpoint,
 } from '../meetingNotes/fixtures';
 
+// The layout fireflies_get_transcripts (format: json) replies in (seen
+// 2026-12-22), with made-up content: camelCase, and no summary overview.
 const meeting = (id: string, date: string) => ({
   id,
   title: `Call ${id}`,
   dateString: date,
-  organizer_email: 'ceo@acme.com',
-  transcript_url: `https://app.fireflies.ai/view/${id}`,
-  meeting_attendees: [{ displayName: 'Jane Buyer', email: 'jane@buyer.com', name: 'Jane Buyer' }],
+  duration: 30,
+  organizerEmail: 'ceo@acme.com',
+  meetingLink: 'https://meet.google.com/abc-defg-hij',
   summary: {
-    overview: 'Agreed on a pilot starting in January.',
-    short_summary: 'Pilot agreed.',
+    short_summary: 'Agreed on a pilot starting in January.',
+    keywords: ['pilot'],
     action_items: 'Send the pilot contract by Friday',
   },
+  meetingAttendees: [{ displayName: 'Jane Buyer', email: 'jane@buyer.com' }],
+  meetingInfo: { fred_joined: true, silent_meeting: false, summary_status: 'processed' },
+  participants: ['jane@buyer.com', 'ceo@acme.com'],
 });
 
 const TRANSCRIPT = [
@@ -131,6 +136,10 @@ describe('Fireflies over OAuth (MCP)', () => {
     expect(messages[0].body_text).toContain('Agreed on a pilot starting in January.');
     expect(messages[0].body_text).toContain('Jane Buyer: We want to start the pilot in January.');
     expect(messages[0].body_text).not.toContain('00:05');
+    expect(messages[0].body_text).toContain('Send the pilot contract by Friday');
+    expect((messages[0].from_person as unknown as { email: string }).email).toBe('ceo@acme.com');
+    // meetingLink is the video call, not the notes: no link is stored.
+    expect(messages[0].raw).toEqual({});
     expect(server.calls.find((c) => c.tool === 'fireflies_get_transcripts')?.args).toMatchObject({
       mine: true,
       format: 'json',

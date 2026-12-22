@@ -13,25 +13,37 @@ import {
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `g${i + 1}`);
 
-const meetingTag = (id: string, inner = '') =>
-  `<meeting id="${id}" title="Acme &amp; ${id}" date="Dec 10, 2026 3:00 PM">
-  <known_participants>
-  Ceo (note creator) from Acme <ceo@acme.com>, Jane Buyer from Buyer <jane@buyer.com>
-  </known_participants>${inner}
+// The layout Granola's MCP server replies in (seen 2026-12-22), with made-up content.
+const meetingTag = (id: string, extraAttrs = '', inner = '') =>
+  `<meeting id="${id}" title="Acme &amp; ${id}" meeting_at="2026-12-10T15:00:00+00:00" organizer="ceo@acme.com"${extraAttrs}>
+<known_participants>
+Ceo Person (note creator) from Acme (ceo@acme.com), Jane Buyer from Buyer (jane@buyer.com)
+</known_participants>${inner}
 </meeting>`;
 
 const list = (meetingIds: string[]) =>
-  `<meetings_data from="Sep 23, 2026" to="Dec 22, 2026" count="${meetingIds.length}">
+  `<pagination has_more="false" total_count="${meetingIds.length}" />
+<requested_range time_range="custom" start="2026-09-23T00:00:00+00:00" end="2026-12-23T00:00:00+00:00" />
+<upcoming_meetings count="1" as_of="2026-12-22T10:00:00+00:00">
+<upcoming_meeting id="up1" title="Next week" meeting_at="2026-12-29T15:00:00+00:00" organizer="ceo@acme.com">
+<known_participants>
+ceo@acme.com, jane@buyer.com
+</known_participants>
+</upcoming_meeting>
+</upcoming_meetings>
+<meetings_data connected_user_email="ceo@acme.com" from="Sep 23, 2026" to="Dec 22, 2026" count="${meetingIds.length}">
 ${meetingIds.map((id) => meetingTag(id)).join('\n')}
 </meetings_data>`;
 
 const details = (meetingIds: string[]) =>
-  `<meetings_data count="${meetingIds.length}">
+  `<connected_user_email>ceo@acme.com</connected_user_email>
+<meetings_data from="Dec 10, 2026" to="Dec 10, 2026" count="${meetingIds.length}">
 ${meetingIds
   .map((id) =>
     meetingTag(
       id,
-      `\n  <summary>\n### Decisions\n- Pilot for ${id} starts in January\n  </summary>`,
+      ` ends_at="2026-12-10T15:30:00+00:00" url="https://notes.granola.ai/d/${id}"`,
+      `\n<folders />\n<private_notes status="empty" />\n<summary>\n### Decisions\n- Pilot for ${id} starts in January\n</summary>`,
     ),
   )
   .join('\n')}
@@ -117,7 +129,9 @@ describe('Granola over OAuth (MCP)', () => {
     const first = messages.find((m) => m.subject === 'Acme & g1')!;
     expect(first.body_text).toContain('Pilot for g1 starts in January');
     expect(first.body_text).toContain('Jane Buyer: Can we start in January?');
-    expect(first.sent_at).not.toBeNull();
+    expect(new Date(first.sent_at!).toISOString()).toBe('2026-12-10T15:00:00.000Z');
+    expect(first.raw).toEqual({ url: 'https://notes.granola.ai/d/g1' });
+    expect((first.from_person as unknown as { email: string }).email).toBe('ceo@acme.com');
     const emails = first.message_participants.map(
       (p) => (p.people as unknown as { email: string }).email,
     );

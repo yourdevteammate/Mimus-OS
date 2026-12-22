@@ -4,7 +4,7 @@ import { useActionState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import type { KeyFormState } from './actions';
 
-// Paste-a-key connection (Stripe, Fireflies, Granola). Mimus only reads
+// Paste-a-key connection (Stripe, Fireflies, Granola, Go High Level). Mimus only reads
 // with the key; it never writes to the provider's data.
 export function KeyForm({
   action,
@@ -12,12 +12,15 @@ export function KeyForm({
   help,
   placeholder,
   connectedNote,
+  extraField,
 }: {
   action: (previous: KeyFormState, formData: FormData) => Promise<KeyFormState>;
   title: string;
   help: ReactNode;
   placeholder: string;
   connectedNote: string;
+  // A second value the key needs, such as GHL's Location ID.
+  extraField?: { name: string; label: string; placeholder: string };
 }) {
   const [state, formAction, pending] = useActionState<KeyFormState, FormData>(action, {
     error: null,
@@ -38,6 +41,19 @@ export function KeyForm({
           className="w-full rounded-md border border-line-muted bg-paper px-3 py-2 text-sm text-ink focus:border-ink-faint focus:outline-none"
         />
       </label>
+      {extraField && (
+        <label className="flex flex-col gap-1 text-sm font-medium text-ink">
+          {extraField.label}
+          <input
+            name={extraField.name}
+            type="text"
+            required
+            autoComplete="off"
+            placeholder={extraField.placeholder}
+            className="w-full rounded-md border border-line-muted bg-paper px-3 py-2 text-sm text-ink focus:border-ink-faint focus:outline-none"
+          />
+        </label>
+      )}
       <div>
         <Button type="submit" size="sm" disabled={pending}>
           {pending ? 'Connecting…' : 'Connect with key'}

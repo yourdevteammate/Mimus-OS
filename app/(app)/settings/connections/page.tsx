@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
   connectFirefliesWithKey,
+  connectGoHighLevelWithKey,
   connectGranolaWithKey,
   connectStripeWithKey,
   disconnectAccount,
@@ -229,6 +230,19 @@ async function ConnectionsList({ searchParams }: { searchParams: SearchParams })
             help="In Stripe, open Developers → API keys → Create restricted key, and give it Read access to Balance, Charges, Customers, Invoices, Subscriptions, Payouts and Events."
             placeholder="rk_live_…"
             connectedNote="Connected. Your Stripe data is importing and shows on Sky and Canopy → Finance in a minute."
+          />
+          <KeyForm
+            action={connectGoHighLevelWithKey}
+            title="Connect Go High Level pipelines"
+            help="In your GHL sub-account, open Settings → Private Integrations → Create, and tick only opportunities.readonly, contacts.readonly and locations.readonly. Mimus reads your pipelines and the contacts on them; it never changes anything in GHL."
+            placeholder="Private Integration token (pit-…)"
+            extraField={{
+              name: 'locationId',
+              label:
+                'Location ID (Settings → Business Profile, or the id after /location/ in the GHL address bar)',
+              placeholder: 've9EPM428h8vShlRW1KT',
+            }}
+            connectedNote="Connected. Your pipelines are importing and show on Canopy → Marketing in a minute."
           />
           <details className="text-sm text-ink-muted">
             <summary className="cursor-pointer font-medium text-accent-strong hover:text-accent">
@@ -470,6 +484,11 @@ function AccountItem({
           // Stripe Apps have no revoke API, so disconnecting here can't end access there.
           <span className="text-xs text-ink-faint">
             To end access in Stripe too, uninstall the Mimus app or delete the key you pasted.
+          </span>
+        )}
+        {account.provider === 'gohighlevel' && account.canEdit && (
+          <span className="text-xs text-ink-faint">
+            To end access in Go High Level too, delete the Private Integration there.
           </span>
         )}
         {account.provider === 'fireflies' && account.canEdit && (

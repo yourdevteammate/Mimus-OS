@@ -5,6 +5,7 @@
 // eslint import-boundary rule) can import it freely.
 import '@/src/server/connectors/calendly';
 import '@/src/server/connectors/fireflies';
+import '@/src/server/connectors/gohighlevel';
 import '@/src/server/connectors/granola';
 import '@/src/server/connectors/google';
 import '@/src/server/connectors/microsoft';
@@ -25,6 +26,7 @@ export { isStripeConfigured } from '@/src/server/connectors/stripe/oauth';
 export { isMcpOAuthConfigured } from '@/src/server/connectors/mcpOAuth';
 // The connections page's paste-a-key Stripe form needs no app-level config.
 export { completeStripeKeyConnection } from '@/src/server/connectors/stripe/connect';
+export { completeGhlKeyConnection } from '@/src/server/connectors/gohighlevel/connect';
 // Meeting-notes connections are paste-a-key too; Granola's webhook is
 // registered with the request's own origin.
 export { completeFirefliesKeyConnection } from '@/src/server/connectors/fireflies/connect';

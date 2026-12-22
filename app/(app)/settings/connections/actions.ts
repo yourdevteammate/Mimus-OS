@@ -5,6 +5,7 @@ import {
   completeFirefliesKeyConnection,
   completeGranolaKeyConnection,
   completeStripeKeyConnection,
+  completeGhlKeyConnection,
   getConnector,
   registerGranolaWebhook,
 } from '@/src/server/connectors/bootstrap';
@@ -123,6 +124,19 @@ export async function connectStripeWithKey(
   formData: FormData,
 ): Promise<KeyFormState> {
   return connectWithKey('stripe', 'Stripe', completeStripeKeyConnection, formData);
+}
+
+export async function connectGoHighLevelWithKey(
+  _previous: KeyFormState,
+  formData: FormData,
+): Promise<KeyFormState> {
+  const locationId = String(formData.get('locationId') ?? '');
+  return connectWithKey(
+    'gohighlevel',
+    'Go High Level',
+    (params) => completeGhlKeyConnection({ ...params, locationId }),
+    formData,
+  );
 }
 
 export async function connectFirefliesWithKey(

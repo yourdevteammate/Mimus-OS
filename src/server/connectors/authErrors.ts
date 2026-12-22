@@ -10,6 +10,7 @@ const REVOKED_CODES = new Set([
   'account_inactive', // Slack
   'auth_failed', // Fireflies: invalid or revoked API key
   'INVALID_API_KEY', // Granola
+  'ghl_unauthorized', // Go High Level: token refused (GhlAuthError)
 ]);
 
 export function isRevokedAuthError(err: unknown): boolean {

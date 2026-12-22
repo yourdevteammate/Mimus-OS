@@ -10,6 +10,12 @@ const googleConfigured = Boolean(
   process.env.GOOGLE_OAUTH_CLIENT_SECRET &&
   process.env.GOOGLE_OAUTH_REDIRECT_URI,
 );
+const meetingNotesConfigured = {
+  fireflies: Boolean(
+    process.env.FIREFLIES_OAUTH_CLIENT_ID && process.env.FIREFLIES_OAUTH_REDIRECT_URI,
+  ),
+  granola: Boolean(process.env.GRANOLA_OAUTH_CLIENT_ID && process.env.GRANOLA_OAUTH_REDIRECT_URI),
+};
 const slackConfigured = Boolean(
   process.env.SLACK_CLIENT_ID &&
   process.env.SLACK_CLIENT_SECRET &&
@@ -277,6 +283,8 @@ test('Fireflies and Granola connect with a pasted key, and a blank key is refuse
   await signIn(page, `e2e-connections-notes-${Date.now()}@example.com`);
   await page.goto('/settings/connections');
 
+  // The key forms sit behind a link, under the sign-in buttons.
+  await page.getByText('Use a Fireflies or Granola API key instead').click();
   const fireflies = page.getByLabel('Connect Fireflies meeting notes');
   const granola = page.getByLabel('Connect Granola meeting notes');
   await expect(fireflies).toBeVisible();
@@ -291,5 +299,33 @@ test('Fireflies and Granola connect with a pasted key, and a blank key is refuse
     .click();
   await expect(
     page.getByRole('alert').filter({ hasText: 'Paste your Fireflies API key.' }),
+  ).toBeVisible();
+});
+
+test('Connect Fireflies and Connect Granola sign in through OAuth when it is set up here', async ({
+  page,
+}) => {
+  await signIn(page, `e2e-connections-notes-oauth-${Date.now()}@example.com`);
+  await page.goto('/settings/connections');
+
+  for (const [provider, label] of [
+    ['fireflies', 'Connect Fireflies'],
+    ['granola', 'Connect Granola'],
+  ] as const) {
+    const link = page.getByRole('link', { name: label, exact: true });
+    if (meetingNotesConfigured[provider]) {
+      await expect(link).toHaveAttribute('href', `/api/connectors/${provider}/start`);
+    } else {
+      await expect(link).toHaveCount(0);
+    }
+  }
+});
+
+test('a cancelled Fireflies sign-in comes back with its message', async ({ page }) => {
+  await signIn(page, `e2e-connections-notes-denied-${Date.now()}@example.com`);
+  await page.goto('/api/connectors/fireflies/callback?error=access_denied');
+  await page.waitForURL(/error=fireflies_denied/);
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Fireflies connection was cancelled.' }),
   ).toBeVisible();
 });

@@ -152,6 +152,13 @@ insert into accounting_report_snapshots (workspace_id, connected_account_id, rep
 insert into accounting_cash_daily (workspace_id, connected_account_id, day, cash) values
   ('b3000000-0000-0000-0000-000000000001', 'b5000000-0000-0000-0000-000000000003', current_date, 999);
 
+insert into crm_pipelines (workspace_id, connected_account_id, provider_id, name) values
+  ('b3000000-0000-0000-0000-000000000001', 'b5000000-0000-0000-0000-000000000003', 'b-pipe-1', 'B leads');
+
+-- Its trigger also writes B's crm_stage_changes row.
+insert into crm_opportunities (workspace_id, connected_account_id, provider_id, pipeline_id, stage_id, status, contact_name) values
+  ('b3000000-0000-0000-0000-000000000001', 'b5000000-0000-0000-0000-000000000003', 'b-opp-1', 'b-pipe-1', 'b-stage-1', 'open', 'B secret lead');
+
 -- ---------------------------------------------------------------------------
 -- Helpers. Both run as the caller (security invoker), so under
 -- `set local role authenticated` they see exactly what that user's RLS

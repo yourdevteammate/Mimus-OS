@@ -3,9 +3,17 @@
 // AI tool layer (M4) never need to know which provider they're talking to.
 
 export type Provider =
-  'google' | 'microsoft' | 'slack' | 'calendly' | 'quickbooks' | 'stripe' | 'fireflies' | 'granola';
+  | 'google'
+  | 'microsoft'
+  | 'slack'
+  | 'calendly'
+  | 'quickbooks'
+  | 'stripe'
+  | 'fireflies'
+  | 'granola'
+  | 'gohighlevel';
 export type AccountType =
-  'email' | 'calendar' | 'slack' | 'scheduling' | 'accounting' | 'payments' | 'meetings';
+  'email' | 'calendar' | 'slack' | 'scheduling' | 'accounting' | 'payments' | 'meetings' | 'crm';
 export type ConnectedAccountStatus = 'connected' | 'needs_reauth' | 'error' | 'disconnected';
 
 export interface ConnectedAccountRow {

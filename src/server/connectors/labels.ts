@@ -12,6 +12,7 @@ const LABELS: Record<Provider, Partial<Record<AccountType, string>>> = {
   stripe: { payments: 'Stripe' },
   fireflies: { meetings: 'Fireflies' },
   granola: { meetings: 'Granola' },
+  gohighlevel: { crm: 'Go High Level' },
 };
 
 export function connectionLabel(provider: Provider, accountType: AccountType): string {
@@ -29,12 +30,13 @@ export function connectionIdentifier(account: {
   scheduling_url: string | null;
   provider_team_name?: string | null;
 }): string | null {
-  // A QuickBooks realm id or Stripe acct_ id means nothing; the business name does.
+  // A QuickBooks realm id, Stripe acct_ id or GHL location id means nothing; the business name does.
   if (
     account.provider === 'quickbooks' ||
     account.provider === 'stripe' ||
     account.provider === 'fireflies' ||
-    account.provider === 'granola'
+    account.provider === 'granola' ||
+    account.provider === 'gohighlevel'
   ) {
     return account.provider_team_name ?? null;
   }

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import type { Department } from '@/src/mock';
 import { saveWorkspaceNames, type WorkspaceNamesState } from './actions';
 
-const INPUT =
+export const INPUT =
   'w-full rounded-md border border-line-muted bg-paper px-3 py-2 text-sm text-ink focus:border-ink-faint focus:outline-none';
 
 export function WorkspaceNamesForm({
@@ -34,7 +34,7 @@ export function WorkspaceNamesForm({
       </label>
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-medium text-ink">Departments</legend>
-        <p className="text-xs text-ink-muted">Leave a name blank to go back to the default.</p>
+        <p className="text-xs text-ink-muted">Leave a name blank to go back to the original.</p>
         {departments.map((department) => (
           <label key={department.slug} className="flex flex-col gap-1 text-sm text-ink">
             {department.name}

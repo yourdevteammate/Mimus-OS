@@ -1,7 +1,8 @@
 export type DepartmentSlug = 'sales' | 'finance' | 'operations' | 'marketing' | 'people';
 
 export type Department = {
-  slug: DepartmentSlug;
+  // A DepartmentSlug, or a generated one for a custom department.
+  slug: string;
   name: string;
   statusLine: string;
 };

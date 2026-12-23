@@ -1,8 +1,10 @@
 'use server';
 
 import { DEPARTMENTS } from '@/src/mock';
+import { getDepartments } from '@/src/server/workspaces/departments';
 import { getCurrentWorkspaceContext } from '@/src/server/workspaces/getCurrentWorkspaceContext';
 import { revalidatePath } from 'next/cache';
+import { randomBytes } from 'node:crypto';
 
 export type WorkspaceNamesState = { error: string | null; saved: boolean };
 
@@ -28,15 +30,15 @@ export async function saveWorkspaceNames(
     return { error: 'Workspace name must be 1–100 characters.', saved: false };
   }
 
-  // Blank or the default name means "use the default", so no row.
+  // Blank means "use the original name", so no row.
   const renamed: { workspace_id: string; slug: string; name: string }[] = [];
   const reset: string[] = [];
-  for (const department of DEPARTMENTS) {
+  for (const department of await getDepartments(supabase, workspaceId)) {
     const name = formData.get(`department:${department.slug}`)?.toString().trim() ?? '';
     if (name.length > 40) {
       return { error: `${department.name} must be 40 characters or fewer.`, saved: false };
     }
-    if (!name || name === department.name) {
+    if (!name) {
       reset.push(department.slug);
     } else {
       renamed.push({ workspace_id: workspaceId, slug: department.slug, name });
@@ -78,4 +80,41 @@ export async function addDepartment(slug: string): Promise<void> {
     .upsert({ workspace_id: context.workspaceId, slug }, { ignoreDuplicates: true })
     .throwOnError();
   revalidatePath('/', 'layout');
+}
+
+export type AddDepartmentState = { error: string | null };
+
+// Adds a department of the owner's own. RLS allows only an Owner, and the
+// table checks the name's length (migration 0046).
+export async function addCustomDepartment(
+  _previous: AddDepartmentState,
+  formData: FormData,
+): Promise<AddDepartmentState> {
+  const context = await getCurrentWorkspaceContext();
+  if (!context) return { error: 'You need to be signed in.' };
+  if (context.role !== 'owner') return { error: 'Only workspace owners can add a department.' };
+  const { supabase, workspaceId } = context;
+
+  const name = formData.get('name')?.toString().trim() ?? '';
+  if (!name || name.length > 40) {
+    return { error: 'Department name must be 1–40 characters.' };
+  }
+
+  const departments = await getDepartments(supabase, workspaceId);
+  const sameName = (d: { name: string }) => d.name.toLowerCase() === name.toLowerCase();
+  const existing = departments.find(sameName);
+  if (existing) return { error: `You already have a department called ${existing.name}.` };
+  // A custom "Finance" would never show the QuickBooks data the built-in one does.
+  const builtIn = DEPARTMENTS.find(
+    (d) => sameName(d) && !departments.some((used) => used.slug === d.slug),
+  );
+  if (builtIn) return { error: `${builtIn.name} is built in. Use its Add button above.` };
+
+  const { error } = await supabase
+    .from('workspace_departments')
+    .insert({ workspace_id: workspaceId, slug: `custom-${randomBytes(4).toString('hex')}`, name });
+  if (error) return { error: error.message };
+
+  revalidatePath('/', 'layout');
+  return { error: null };
 }

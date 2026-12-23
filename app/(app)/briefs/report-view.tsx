@@ -131,6 +131,7 @@ export function ReportView({
       <div className="flex flex-col gap-1 text-sm text-ink-muted">
         {content.moreCallItems > 0 && <p>{content.moreCallItems} more call items not listed.</p>}
         {content.stripePulse && <p>{content.stripePulse}</p>}
+        {content.pipelinePulse && <p>{content.pipelinePulse}</p>}
         {content.ignored && <p>Left out: {content.ignored}</p>}
       </div>
     </div>

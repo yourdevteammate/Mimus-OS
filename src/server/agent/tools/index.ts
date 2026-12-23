@@ -3,6 +3,7 @@ import { createSchedulingProposal } from '@/src/server/agent/tools/createSchedul
 import { draftEmail } from '@/src/server/agent/tools/draftEmail';
 import { proposeMeetingTimes } from '@/src/server/agent/tools/proposeMeetingTimes';
 import { searchFinance } from '@/src/server/agent/tools/searchFinance';
+import { searchPipeline } from '@/src/server/agent/tools/searchPipeline';
 import { searchEvents } from '@/src/server/agent/tools/searchEvents';
 import { searchMeetingNotes } from '@/src/server/agent/tools/searchMeetingNotes';
 import { searchMessages } from '@/src/server/agent/tools/searchMessages';
@@ -25,6 +26,7 @@ const TOOLS = {
   slackSearch,
   searchMeetingNotes,
   searchFinance,
+  searchPipeline,
   draftEmail,
   proposeMeetingTimes,
   createSchedulingProposal,

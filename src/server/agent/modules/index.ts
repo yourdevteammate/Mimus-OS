@@ -7,7 +7,7 @@ export const AGENT_MODULES: AgentModule[] = [
     name: 'lookup',
     nature: 'lookup',
     description:
-      'Find a specific fact in email, calendar, Slack, meeting notes or QuickBooks (who, when, what was said, cash, invoices).',
+      'Find a specific fact in email, calendar, Slack, meeting notes, QuickBooks or Go High Level (who, when, what was said, cash, invoices, a lead’s pipeline stage).',
     defaultTier: 'fast',
     defaultPriority: 'interactive',
     needs: { sources: ['email', 'calendar', 'slack', 'accounting', 'meetings'] },
@@ -19,9 +19,10 @@ export const AGENT_MODULES: AgentModule[] = [
       'slackSearch',
       'searchMeetingNotes',
       'searchFinance',
+      'searchPipeline',
     ],
     instructions:
-      'Use semanticSearch to find things by topic or meaning; use searchMessages or searchEvents for exact words, a sender or a date range; use searchMeetingNotes for what was said or agreed in a meeting; use searchFinance for money: cash, revenue, invoices, bills, who owes what. Answer the question directly in one to three sentences.',
+      'Use semanticSearch to find things by topic or meaning; use searchMessages or searchEvents for exact words, a sender or a date range; use searchMeetingNotes for what was said or agreed in a meeting; use searchFinance for money: cash, revenue, invoices, bills, who owes what; use searchPipeline for leads and clients in Go High Level: their pipeline stage, deals won, lost or stalled. Answer the question directly in one to three sentences.',
   },
   {
     name: 'briefing',
@@ -39,9 +40,10 @@ export const AGENT_MODULES: AgentModule[] = [
       'slackSearch',
       'searchMeetingNotes',
       'searchFinance',
+      'searchPipeline',
     ],
     instructions:
-      'Use semanticSearch for a topic across email, Slack and calendar, searchMessages, searchEvents or slackSearch for exact words or a time window, searchMeetingNotes for what was said or agreed in a meeting, and searchFinance for money. Then give a short prioritized summary as bullet points.',
+      'Use semanticSearch for a topic across email, Slack and calendar, searchMessages, searchEvents or slackSearch for exact words or a time window, searchMeetingNotes for what was said or agreed in a meeting, searchFinance for money, and searchPipeline for Go High Level leads, pipeline stages and stalled deals. Then give a short prioritized summary as bullet points.',
   },
   {
     name: 'draft',

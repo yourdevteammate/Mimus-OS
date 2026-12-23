@@ -7,7 +7,7 @@ import { markNeedsReauthIfRevoked } from '@/src/server/connectors/authErrors';
 import { getConnector } from '@/src/server/connectors/bootstrap';
 
 // An account synced more recently than this isn't due again yet.
-const POLL_INTERVAL_MS = 10 * 60 * 1000;
+export const POLL_INTERVAL_MS = 10 * 60 * 1000;
 
 // Longest-waiting first. Accounts whose first import never finished are
 // left to resume-backfills, and accounts that need reconnecting are

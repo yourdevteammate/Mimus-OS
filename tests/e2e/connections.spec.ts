@@ -1,5 +1,5 @@
 import { createServiceClient } from '@/src/db/service';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { addWorkspaceMember, seedConnectedAccount, signIn } from './helpers';
 
 // Google's OAuth client is app-level config set once per deployment: a dev
@@ -22,6 +22,13 @@ const slackConfigured = Boolean(
   process.env.SLACK_OAUTH_REDIRECT_URI,
 );
 
+const tile = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
+
+// Accounts and their controls sit behind Manage on each tile.
+async function openManage(page: Page, name = 'Gmail & Google Calendar') {
+  await tile(page, name).getByText('Manage', { exact: true }).click();
+}
+
 test('changing a connected account visibility and disconnecting persists through RLS', async ({
   page,
 }) => {
@@ -30,6 +37,7 @@ test('changing a connected account visibility and disconnecting persists through
   await seedConnectedAccount(email);
 
   await page.goto('/settings/connections');
+  await openManage(page);
 
   const row = page.getByRole('listitem').filter({ hasText: 'Google Gmail' });
   await expect(row).toBeVisible();
@@ -47,6 +55,7 @@ test('changing a connected account visibility and disconnecting persists through
   let rowAfterReload = page.getByRole('listitem').filter({ hasText: 'Google Gmail' });
   await expect(async () => {
     await page.reload();
+    await openManage(page);
     rowAfterReload = page.getByRole('listitem').filter({ hasText: 'Google Gmail' });
     await expect(rowAfterReload.getByRole('combobox', { name: 'Visibility' })).toHaveValue('team');
   }).toPass({ timeout: 10_000 });
@@ -68,6 +77,7 @@ test('several Google accounts each show as Google Gmail and Google Calendar unde
   }
 
   await page.goto('/settings/connections');
+  await openManage(page);
 
   for (const address of [work, personal]) {
     const group = page.getByRole('group', { name: address });
@@ -122,6 +132,7 @@ test('several Slack workspaces each show as their own named connection', async (
 
   await page.goto('/settings/connections');
   await expect(page.getByRole('heading', { name: 'Slack', exact: true })).toBeVisible();
+  await openManage(page, 'Slack');
 
   for (const workspace of workspaces) {
     const group = page.getByRole('group', { name: workspace.name });
@@ -135,7 +146,7 @@ test('several Slack workspaces each show as their own named connection', async (
       '/api/connectors/slack/start',
     );
   } else {
-    await expect(page.getByText(/slack connection isn't set up/i)).toBeVisible();
+    await expect(page.getByRole('link', { name: /add another slack/i })).toHaveCount(0);
   }
 });
 
@@ -184,6 +195,7 @@ test('an own Google account offers “Allow sending and booking” until it has 
   }
 
   await page.goto('/settings/connections');
+  await openManage(page);
 
   const allow = page
     .getByRole('group', { name: readOnly })
@@ -218,11 +230,13 @@ test('a read-only workspace can still set an account back to Private and disconn
     .throwOnError();
 
   await page.goto('/settings/connections');
+  await openManage(page);
   const row = page.getByRole('listitem').filter({ hasText: 'Google Gmail' });
   await row.getByRole('combobox', { name: 'Visibility' }).selectOption('private');
   await expect(row.getByRole('alert')).toHaveCount(0);
   await expect(async () => {
     await page.reload();
+    await openManage(page);
     await expect(
       page
         .getByRole('listitem')
@@ -250,6 +264,7 @@ test('a Member is only offered Private for their own account', async ({ page }) 
   await signIn(page, memberEmail);
   await seedConnectedAccount(memberEmail);
   await page.goto('/settings/connections');
+  await openManage(page);
 
   const select = page
     .getByRole('listitem')
@@ -283,8 +298,10 @@ test('Fireflies and Granola connect with a pasted key, and a blank key is refuse
   await signIn(page, `e2e-connections-notes-${Date.now()}@example.com`);
   await page.goto('/settings/connections');
 
-  // The key forms sit behind a link, under the sign-in buttons.
-  await page.getByText('Use a Fireflies or Granola API key instead').click();
+  // Each key form sits behind a link on its own tile.
+  for (const name of ['Fireflies', 'Granola']) {
+    await tile(page, name).getByText('Connect with an API key').click();
+  }
   const fireflies = page.getByLabel('Connect Fireflies meeting notes');
   const granola = page.getByLabel('Connect Granola meeting notes');
   await expect(fireflies).toBeVisible();
@@ -328,4 +345,94 @@ test('a cancelled Fireflies sign-in comes back with its message', async ({ page 
   await expect(
     page.getByRole('alert').filter({ hasText: 'Fireflies connection was cancelled.' }),
   ).toBeVisible();
+});
+
+test('a connected tile shows its status, a disabled Connect button and Sync again', async ({
+  page,
+}) => {
+  const email = `e2e-connections-tile-${Date.now()}@example.com`;
+  await signIn(page, email);
+  await seedConnectedAccount(email, { provider: 'stripe', providerTeamName: 'Acme Payments' });
+  await page.goto('/settings/connections');
+
+  const stripe = tile(page, 'Stripe');
+  await expect(stripe.getByRole('button', { name: 'Connected' })).toBeDisabled();
+  await expect(stripe.getByRole('button', { name: 'Sync Stripe again' })).toBeEnabled();
+  await expect(stripe.getByRole('link', { name: 'Connect Stripe' })).toHaveCount(0);
+  await expect(stripe.getByRole('link', { name: 'Add another Stripe account' })).toBeHidden();
+  await openManage(page, 'Stripe');
+  await expect(stripe.getByRole('link', { name: 'Add another Stripe account' })).toBeVisible();
+
+  const quickbooks = tile(page, 'QuickBooks');
+  await expect(quickbooks.getByText('Not connected')).toBeVisible();
+  await expect(quickbooks.getByRole('link', { name: 'Connect QuickBooks' })).toBeVisible();
+  await expect(quickbooks.getByRole('button', { name: /sync/i })).toHaveCount(0);
+
+  // Just seeded, so its first import counts as still running: no provider call.
+  await stripe.getByRole('button', { name: 'Sync Stripe again' }).click();
+  await expect(stripe.getByRole('status')).toContainText('Try again in a few minutes');
+});
+
+test('an account that needs reconnecting offers Reconnect instead of Connected', async ({
+  page,
+}) => {
+  const email = `e2e-connections-reauth-${Date.now()}@example.com`;
+  await signIn(page, email);
+  await seedConnectedAccount(email, { provider: 'stripe', status: 'needs_reauth' });
+  await page.goto('/settings/connections');
+
+  const stripe = tile(page, 'Stripe');
+  await expect(stripe.getByRole('link', { name: 'Reconnect Stripe' })).toHaveAttribute(
+    'href',
+    '/api/connectors/stripe/start',
+  );
+  await expect(stripe.getByRole('button', { name: /connected|sync/i })).toHaveCount(0);
+});
+
+test('a teammate’s shared account does not stop you connecting your own', async ({ page }) => {
+  const stamp = Date.now();
+  const ownerEmail = `e2e-connections-share-owner-${stamp}@example.com`;
+  const memberEmail = `e2e-connections-share-member-${stamp}@example.com`;
+  await signIn(page, ownerEmail);
+  await addWorkspaceMember(ownerEmail, { email: memberEmail, role: 'member' });
+  // The workspace owner can see a member's Company account.
+  await seedConnectedAccount(memberEmail, { provider: 'stripe', visibility: 'company' });
+
+  await page.goto('/settings/connections?connected=stripe');
+
+  const stripe = tile(page, 'Stripe');
+  await expect(stripe.getByText('Connected by a teammate')).toBeVisible();
+  await expect(stripe.getByRole('link', { name: 'Connect Stripe' })).toBeVisible();
+  await expect(stripe.getByRole('button', { name: /sync/i })).toHaveCount(0);
+  await expect(page.getByText(/Stripe is connected/)).toHaveCount(0);
+});
+
+test('coming back from a successful sign-in confirms it, only when the account exists', async ({
+  page,
+}) => {
+  const email = `e2e-connections-success-${Date.now()}@example.com`;
+  await signIn(page, email);
+
+  await page.goto('/settings/connections?connected=slack');
+  await expect(tile(page, 'Slack')).toBeVisible();
+  await expect(page.getByText(/Slack is connected/)).toHaveCount(0);
+
+  await seedConnectedAccount(email, { provider: 'slack', providerTeamName: 'Acme Corp' });
+  await page.reload();
+  const message = page.getByRole('status').filter({ hasText: 'Slack is connected.' });
+  await expect(message).toBeVisible();
+  await message.getByRole('link', { name: 'Dismiss' }).click();
+  await expect(message).toHaveCount(0);
+});
+
+test('onboarding shows what is already connected', async ({ page }) => {
+  const email = `e2e-connections-onboarding-${Date.now()}@example.com`;
+  await signIn(page, email);
+  await seedConnectedAccount(email);
+  await page.goto('/onboarding/connect');
+
+  const google = tile(page, 'Gmail & Google Calendar');
+  await expect(google.getByRole('button', { name: 'Connected' })).toBeDisabled();
+  await expect(page.getByRole('link', { name: 'Connect Microsoft' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/sky');
 });

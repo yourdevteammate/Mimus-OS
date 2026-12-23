@@ -67,5 +67,5 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  redirect('/settings/connections');
+  redirect('/settings/connections?connected=quickbooks');
 }

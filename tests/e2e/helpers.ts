@@ -86,10 +86,14 @@ export async function seedConnectedAccount(
     providerTeamName = null,
     providerTeamDomain = null,
     scopes = null,
+    status = 'connected',
+    visibility = 'private',
   }: {
     provider?: 'google' | 'microsoft' | 'slack' | 'quickbooks' | 'stripe';
     accountType?: 'email' | 'calendar' | 'slack' | 'accounting' | 'payments';
     scopes?: string[] | null;
+    status?: 'connected' | 'needs_reauth';
+    visibility?: 'private' | 'team' | 'company';
     externalAccountId?: string;
     providerTeamId?: string | null;
     providerTeamName?: string | null;
@@ -123,6 +127,8 @@ export async function seedConnectedAccount(
       provider_team_name: providerTeamName,
       provider_team_domain: providerTeamDomain,
       scopes,
+      status,
+      visibility,
     })
     .select('id')
     .single();

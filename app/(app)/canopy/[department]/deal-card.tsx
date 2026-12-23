@@ -5,7 +5,7 @@ import type { Deal } from '@/src/mock';
 export function DealCard({ deal }: { deal: Deal }) {
   return (
     <Link
-      href={`/ground/${deal.id}`}
+      href={deal.href ?? `/ground/${deal.id}`}
       className={`block rounded-card border bg-paper-raised p-4 transition-colors ${
         deal.flagged ? 'border-accent' : 'border-line-muted hover:border-ink'
       }`}

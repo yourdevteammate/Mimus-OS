@@ -1,6 +1,7 @@
 import { Card } from '@/components/ui/card';
 import { Sparkline } from '@/components/ui/sparkline';
 import { toSkyFinance, type FinanceSummary } from '@/src/server/finance/summary';
+import { pipelineMoney, type PipelineSummary } from '@/src/server/marketing/pipeline';
 import type { SourceActivity, WorkspaceActivity } from '@/src/server/workspaces/activity';
 import type { WorkspaceMembership } from '@/src/server/workspaces/getCurrentWorkspaceContext';
 import { switchWorkspaceAction } from '../workspace-actions';
@@ -20,10 +21,12 @@ export function CompanyCard({
   membership,
   activity,
   finance,
+  pipeline,
 }: {
   membership: WorkspaceMembership;
   activity: WorkspaceActivity | undefined;
   finance: FinanceSummary | undefined;
+  pipeline?: PipelineSummary;
 }) {
   const headingId = `company-${membership.workspaceId}`;
   const money = finance && toSkyFinance(finance);
@@ -67,6 +70,13 @@ export function CompanyCard({
           </dl>
         ) : (
           <p className="text-sm text-ink-faint">QuickBooks not connected</p>
+        )}
+
+        {pipeline && (
+          <p className="text-sm text-ink">
+            Pipeline: {pipelineMoney.format(pipeline.openValue)} open · {pipeline.stalledCount}{' '}
+            stalled
+          </p>
         )}
 
         <div className="flex flex-col gap-1">

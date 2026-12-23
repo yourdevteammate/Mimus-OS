@@ -1,14 +1,24 @@
 import { Card } from '@/components/ui/card';
 import type { Deal, DealStage } from '@/src/mock';
+import { pipelineMoney } from '@/src/server/marketing/pipeline';
 import { DealCard } from './deal-card';
 
-const STAGES: { id: DealStage; label: string }[] = [
+const SAMPLE_STAGES: { id: DealStage; label: string }[] = [
   { id: 'discovery', label: 'Discovery' },
   { id: 'proposal', label: 'Proposal' },
   { id: 'negotiation', label: 'Negotiation' },
 ];
 
-export function KanbanBoard({ deals, departmentName }: { deals: Deal[]; departmentName: string }) {
+// Sample deals use the three sample stages; a GHL pipeline passes its own.
+export function KanbanBoard({
+  deals,
+  departmentName,
+  stages = SAMPLE_STAGES,
+}: {
+  deals: Deal[];
+  departmentName: string;
+  stages?: { id: string; label: string }[];
+}) {
   if (deals.length === 0) {
     return (
       <Card>
@@ -18,8 +28,8 @@ export function KanbanBoard({ deals, departmentName }: { deals: Deal[]; departme
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-      {STAGES.map((stage) => {
+    <div className="grid auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-4 overflow-x-auto pb-2">
+      {stages.map((stage) => {
         const stageDeals = deals.filter((deal) => deal.stage === stage.id);
         const total = stageDeals.reduce((sum, deal) => sum + deal.amount, 0);
 
@@ -27,7 +37,7 @@ export function KanbanBoard({ deals, departmentName }: { deals: Deal[]; departme
           <div key={stage.id} className="flex flex-col gap-3 rounded-card bg-paper p-3">
             <div className="flex items-baseline justify-between px-1">
               <h3 className="font-semibold text-ink">{stage.label}</h3>
-              <span className="text-sm text-ink-muted">${Math.round(total / 1000)}K</span>
+              <span className="text-sm text-ink-muted">{pipelineMoney.format(total)}</span>
             </div>
             <div className="flex flex-col gap-3">
               {stageDeals.map((deal) => (

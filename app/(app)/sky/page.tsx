@@ -13,6 +13,7 @@ import { BriefCard } from './brief-card';
 import { DepartmentRow } from './department-row';
 import { KpiTile } from './kpi-tile';
 import { MoneyRow } from './money-row';
+import { PipelineRow } from './pipeline-row';
 import { NeedsYouCard } from './needs-you-card';
 import { TodayCard, TodayCardSkeleton } from './today-card';
 
@@ -66,6 +67,9 @@ async function SkyContent() {
         {summaryCard}
         <Suspense fallback={null}>
           <MoneyRow context={context} />
+        </Suspense>
+        <Suspense fallback={null}>
+          <PipelineRow context={context} />
         </Suspense>
         <Suspense fallback={null}>
           <ActivityRow context={context} />

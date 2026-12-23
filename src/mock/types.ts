@@ -12,8 +12,10 @@ export type Deal = {
   id: string;
   company: string;
   amount: number;
-  stage: DealStage;
+  // A DealStage for sample deals; a GHL stage id for real ones.
+  stage: string;
   daysInStage: number;
+  href?: string;
   flagged?: boolean;
   flagReason?: string;
 };
@@ -38,6 +40,8 @@ export type NeedsYouItem = {
   description: string;
   amountLabel: string;
   dealId?: string;
+  // Where Swoop goes when it isn't a sample deal's Ground page.
+  href?: string;
 };
 
 export type ScheduleItem = {

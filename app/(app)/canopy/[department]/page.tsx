@@ -1,6 +1,7 @@
 import { getReceivables } from '@/src/server/finance/receivables';
 import { getDepartments } from '@/src/server/workspaces/departments';
 import { getStripeSummary } from '@/src/server/finance/stripe';
+import { getPipelineBoards, getPipelineSummary } from '@/src/server/marketing/pipeline';
 import { showsDemoData } from '@/src/server/workspaces/demoData';
 import { getCurrentWorkspaceContext } from '@/src/server/workspaces/getCurrentWorkspaceContext';
 import { getDealsForDepartment, type DepartmentSlug } from '@/src/mock';
@@ -13,6 +14,7 @@ import { FinanceView } from './finance-view';
 import { InsightRail } from './insight-rail';
 import { KanbanBoard } from './kanban-board';
 import { MetricTiles } from './metric-tiles';
+import { PipelineView } from './pipeline-view';
 import { StripeView } from './stripe-view';
 
 export default function CanopyDepartmentPage({
@@ -66,6 +68,26 @@ async function CanopyDepartmentContent({
         {stripe && <StripeView summary={stripe} />}
       </div>
     );
+  }
+
+  // Go High Level pipelines, once the user can see a GHL connection.
+  if (department.slug === 'marketing') {
+    const [boards, summaries] = await Promise.all([
+      getPipelineBoards(context.supabase, context.workspaceId),
+      getPipelineSummary(context.supabase, [context.workspaceId]),
+    ]);
+    if (boards.length) {
+      return (
+        <div className="flex flex-col gap-8">
+          <DepartmentPills departments={departments} activeSlug={department.slug} />
+          <PipelineView
+            boards={boards}
+            summary={summaries.get(context.workspaceId)}
+            departmentName={department.name}
+          />
+        </div>
+      );
+    }
   }
 
   if (!(await showsDemoData(context.workspaceId))) {

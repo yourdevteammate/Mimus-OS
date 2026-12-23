@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(13);
 
 insert into auth.users (id, email) values
   ('c7000000-0000-0000-0000-00000000000f', 'owner@example.com'),
@@ -75,9 +75,16 @@ select is(
 select throws_ok(
   $$ insert into workspace_department_names (workspace_id, slug, name)
      values ('e7000000-0000-0000-0000-000000000001', 'legal', 'Legal') $$,
-  '23514',
+  '23503',
   null,
   'owner session: cannot name an unknown department'
+);
+insert into workspace_departments (workspace_id, slug, name)
+  values ('e7000000-0000-0000-0000-000000000001', 'custom-0000000a', 'Legal');
+select lives_ok(
+  $$ insert into workspace_department_names (workspace_id, slug, name)
+     values ('e7000000-0000-0000-0000-000000000001', 'custom-0000000a', 'Law') $$,
+  'owner session: can rename a custom department'
 );
 select throws_ok(
   $$ insert into workspace_department_names (workspace_id, slug, name)
@@ -91,7 +98,7 @@ set local request.jwt.claims to '{"sub":"c7000000-0000-0000-0000-00000000000b","
 select is(
   (select count(*)::int from workspace_department_names
    where workspace_id = 'e7000000-0000-0000-0000-000000000001'),
-  1,
+  2,
   'member session: can read department names'
 );
 select throws_ok(

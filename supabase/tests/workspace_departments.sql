@@ -1,7 +1,7 @@
 -- Departments a workspace uses (0044): picked at onboarding, added later by
--- an Owner, never removed.
+-- an Owner, never removed. Custom ones (0046) follow the same rules.
 begin;
-select plan(14);
+select plan(28);
 
 insert into auth.users (id, email) values
   ('d1000000-0000-0000-0000-000000000001', 'dep-owner@example.com'),
@@ -44,15 +44,27 @@ select is(pg_temp.slugs(), '{people,sales}', 'a member sees the departments');
 select throws_ok(
   $$ insert into workspace_departments (workspace_id, slug) select id, 'finance' from ws $$,
   '42501', null, 'a member cannot add one');
+select throws_ok(
+  $$ insert into workspace_departments (workspace_id, slug, name)
+     select id, 'custom-0000000a', 'Legal' from ws $$,
+  '42501', null, 'a member cannot add a custom one');
 
 set local request.jwt.claims to '{"sub":"d1000000-0000-0000-0000-000000000002","role":"authenticated"}';
 select is(pg_temp.slugs(), '{people,sales}', 'a manager sees them');
 select throws_ok(
   $$ insert into workspace_departments (workspace_id, slug) select id, 'finance' from ws $$,
   '42501', null, 'a manager cannot add one');
+select throws_ok(
+  $$ insert into workspace_departments (workspace_id, slug, name)
+     select id, 'custom-0000000a', 'Legal' from ws $$,
+  '42501', null, 'a manager cannot add a custom one');
 
 set local request.jwt.claims to '{"sub":"d1000000-0000-0000-0000-000000000004","role":"authenticated"}';
 select is(pg_temp.slugs(), '{}', 'an outsider sees none');
+select throws_ok(
+  $$ insert into workspace_departments (workspace_id, slug, name)
+     select id, 'custom-0000000a', 'Legal' from ws $$,
+  '42501', null, 'an outsider cannot add a custom one');
 
 set local request.jwt.claims to '{"sub":"d1000000-0000-0000-0000-000000000001","role":"authenticated"}';
 select lives_ok(
@@ -69,6 +81,49 @@ select throws_ok(
   $$ insert into workspace_departments (workspace_id, slug)
      values ('d3000000-0000-0000-0000-000000000001', 'sales') $$,
   '42501', null, 'an owner cannot add to a workspace they are not in');
+
+-- Custom departments.
+select lives_ok(
+  $$ insert into workspace_departments (workspace_id, slug, name)
+     select id, 'custom-0000000a', 'Legal' from ws $$,
+  'an owner adds a custom department');
+select throws_ok(
+  $$ insert into workspace_departments (workspace_id, slug, name)
+     select id, 'custom-0000000b', '   ' from ws $$,
+  '23514', null, 'a custom department needs a name');
+select throws_ok(
+  $$ insert into workspace_departments (workspace_id, slug, name)
+     select id, 'custom-0000000b', null from ws $$,
+  '23514', null, 'and not a missing one');
+select throws_ok(
+  $$ insert into workspace_departments (workspace_id, slug, name)
+     select id, 'custom-0000000b', repeat('x', 41) from ws $$,
+  '23514', null, 'of at most 40 characters');
+select throws_ok(
+  $$ insert into workspace_departments (workspace_id, slug, name)
+     select id, 'legal', 'Legal' from ws $$,
+  '23514', null, 'its slug must be a generated one');
+select throws_ok(
+  $$ insert into workspace_departments (workspace_id, slug, name)
+     select id, 'marketing', 'Promo' from ws $$,
+  '23514', null, 'a built-in department takes no name here');
+select throws_ok(
+  $$ delete from workspace_departments where slug = 'custom-0000000a' $$,
+  '42501', null, 'an owner cannot remove a custom one');
+select throws_ok(
+  $$ update workspace_departments set name = 'Law' where slug = 'custom-0000000a' $$,
+  '42501', null, 'or change its row');
+select throws_ok(
+  $$ insert into workspace_departments (workspace_id, slug, name)
+     values ('d3000000-0000-0000-0000-000000000001', 'custom-0000000c', 'Legal') $$,
+  '42501', null, 'or add one to a workspace they are not in');
+
+set local request.jwt.claims to '{"sub":"d1000000-0000-0000-0000-000000000003","role":"authenticated"}';
+select is(
+  (select name from workspace_departments where slug = 'custom-0000000a'),
+  'Legal', 'a member sees the custom department');
+set local request.jwt.claims to '{"sub":"d1000000-0000-0000-0000-000000000004","role":"authenticated"}';
+select is(pg_temp.slugs(), '{}', 'an outsider still sees none');
 
 select * from finish();
 rollback;

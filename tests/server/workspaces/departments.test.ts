@@ -54,4 +54,37 @@ describe('getDepartments', () => {
 
     expect(departments.map((d) => d.slug)).toEqual(['sales', 'operations', 'people']);
   });
+
+  it('puts custom departments after the built-in ones, in the order added, renames applied', async () => {
+    const workspaceId = await makeWorkspace();
+    await supabase
+      .from('workspace_departments')
+      .insert([
+        {
+          workspace_id: workspaceId,
+          slug: 'custom-0000000a',
+          name: 'Support',
+          added_at: '2100-01-02T00:00:00Z',
+        },
+        {
+          workspace_id: workspaceId,
+          slug: 'custom-0000000b',
+          name: 'Legal',
+          added_at: '2100-01-01T00:00:00Z',
+        },
+      ])
+      .throwOnError();
+    await supabase
+      .from('workspace_department_names')
+      .insert({ workspace_id: workspaceId, slug: 'custom-0000000a', name: 'Helpdesk' })
+      .throwOnError();
+
+    const departments = await getDepartments(supabase, workspaceId);
+
+    expect(departments).toEqual([
+      ...DEPARTMENTS,
+      { slug: 'custom-0000000b', name: 'Legal', statusLine: 'No data yet' },
+      { slug: 'custom-0000000a', name: 'Helpdesk', statusLine: 'No data yet' },
+    ]);
+  });
 });

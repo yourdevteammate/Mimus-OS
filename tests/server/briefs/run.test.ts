@@ -404,6 +404,67 @@ describe('runBrief', () => {
     );
   });
 
+  it('sums up Go High Level pipeline moves, and stalled deals in the morning', async () => {
+    const ghl = await fx.connect(fx.owner, 'gohighlevel', 'crm');
+    const base = { workspace_id: fx.workspaceId, connected_account_id: ghl, pipeline_id: 'p1' };
+    await service
+      .from('crm_pipelines')
+      .insert({
+        ...base,
+        pipeline_id: undefined,
+        provider_id: 'p1',
+        name: 'Leads',
+        stages: [
+          { id: 's-new', name: 'New lead', position: 0 },
+          { id: 's-booked', name: 'Booked', position: 1 },
+        ],
+      })
+      .throwOnError();
+    const opp = (id: string, name: string, at: string, fields: object = {}) => ({
+      ...base,
+      provider_id: id,
+      contact_name: name,
+      stage_id: 's-new',
+      status: 'open',
+      monetary_value: 500,
+      stage_changed_at: at,
+      provider_created_at: at,
+      ...fields,
+    });
+    await service
+      .from('crm_opportunities')
+      .insert([
+        opp('ada', 'Ada', hoursAgo(30)),
+        opp('bo', 'Bo', hoursAgo(3)),
+        opp('cy', 'Cy', hoursAgo(20 * 24)),
+        opp('dee', 'Dee', hoursAgo(40)),
+      ])
+      .throwOnError();
+    await service
+      .from('crm_opportunities')
+      .update({ stage_id: 's-booked', stage_changed_at: hoursAgo(2) })
+      .eq('provider_id', 'ada')
+      .eq('connected_account_id', ghl)
+      .throwOnError();
+    await service
+      .from('crm_opportunities')
+      .update({ status: 'won', status_changed_at: hoursAgo(1) })
+      .eq('provider_id', 'dee')
+      .eq('connected_account_id', ghl)
+      .throwOnError();
+
+    // NOW is 07:00 in Los Angeles: midday covers today, the morning brief the last 24 hours.
+    expect((await write(listAll, 'midday')).content.pipelinePulse).toBe(
+      'Go High Level: 1 new lead (Bo); 1 moved (Ada → Booked); 1 won (Dee, $500).',
+    );
+    expect((await write(listAll, 'morning')).content.pipelinePulse).toBe(
+      'Go High Level: 1 new lead (Bo); 1 moved (Ada → Booked); 1 won (Dee, $500). Stalled 14+ days: Cy (20 days in New lead).',
+    );
+
+    await set({ midday_sources_off: ['gohighlevel/crm'] });
+    expect((await write(listAll, 'midday', '2026-12-23')).content.pipelinePulse).toBeNull();
+  });
+
   it('writes a midday digest from today only, without Stripe, from its own sources', async () => {
     const stripe = await fx.connect(fx.owner, 'stripe', 'payments');
     await service

@@ -130,6 +130,18 @@ Connecting backfills every scheduled event from 90 days ago through a year out (
 
 Real-time updates (`src/server/connectors/calendly/webhook.ts`, `POST /api/webhooks/calendly`) re-sync just the one event an `invitee.created`/`invitee.canceled` notification refers to, the same "re-fetch via GET, don't trust the push payload's own content" posture as Microsoft Graph's webhook. Unlike Slack's one app-wide subscription, Calendly needs a subscription **per connected account** (`registerCalendlyWebhook()`) -- all of them pointed at the same deployed URL, disambiguated by a `?account=<connectedAccountId>` query parameter this function appends itself, since Calendly's webhook payload carries no caller-supplied context that would otherwise identify which subscription fired. Unlike Gmail's watch()/Graph's subscription (which expire and ride the renewal cron even for brand-new accounts), a Calendly subscription doesn't expire, so this is called once, automatically, right after connect (`app/api/connectors/calendly/callback/route.ts`) rather than needing the renewal cron at all. `poll.ts` exists for the Calendly plans that don't have webhooks at all (Free tier, per the "Platform limits flagged" note in `PLAN.md`) -- it's the exact same sync as backfill, just invoked on a schedule instead of once. `/api/cron/poll-calendly` runs it for every connected Calendly account without a webhook subscription, longest-waiting first (see "Deploying to Vercel" for its schedule).
 
+### Go High Level connector
+
+Reads each customer's own Go High Level sub-account (one Location), read-only: its pipelines and the opportunities (contacts) on them. One location = one `connected_accounts` row (provider `gohighlevel`, account_type `crm`, the Location ID in `external_account_id`). Synced into `crm_pipelines` / `crm_opportunities`; a trigger records every stage or status move in `crm_stage_changes`.
+
+**Connecting (no deployment setup):** on Settings → Connections, paste a Private Integration token and the Location ID. In the GHL sub-account: Settings → Private Integrations → Create, tick only `opportunities.readonly`, `contacts.readonly` and `locations.readonly`; the Location ID is under Settings → Business Profile (or after `/location/` in the address bar). Only sub-account admins can create the token. GHL recommends rotating it every 90 days; a refused token marks the connection "Needs reconnect".
+
+**Sync:** GHL's search has no changed-since filter, so every sync re-reads the whole location (pipelines, then every opportunity). It runs once a day (`/api/cron/poll-gohighlevel`, 08:15 UTC) and before each brief. GHL sends no currency; values are shown as dollars.
+
+**Where it shows:** Canopy → Marketing (boards per pipeline), Ground (`/ground/opportunity/<id>`), Sky (pipeline tiles and stalled contacts), Universe, the morning/midday/end-of-day line, and Ask Mimus's `searchPipeline` tool.
+
+**Not yet:** a GHL Marketplace OAuth app with webhooks for instant updates (needs a Client ID/Secret and webhook key from the GHL Marketplace).
+
 ### Stripe connector
 
 Not Mimus's own billing (`src/server/billing/`): this reads each customer's **own** Stripe account, read-only, the way the QuickBooks connector reads their books. Customers connect by installing Mimus's Stripe App (`stripe-app/stripe-app.json`), which asks only for read permissions. (Connect OAuth would have to ask for `read_write`, since `read_only` is reserved for legacy extensions.) `src/server/connectors/stripe/client.ts` can only make GET calls on top of that.

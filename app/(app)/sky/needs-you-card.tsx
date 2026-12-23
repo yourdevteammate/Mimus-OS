@@ -28,7 +28,10 @@ export function NeedsYouCard({
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <span className="text-sm font-medium text-ink">{item.amountLabel}</span>
-              <SwoopPill direction="down" href={item.dealId ? `/ground/${item.dealId}` : '/sky'}>
+              <SwoopPill
+                direction="down"
+                href={item.href ?? (item.dealId ? `/ground/${item.dealId}` : '/sky')}
+              >
                 Swoop
               </SwoopPill>
             </div>

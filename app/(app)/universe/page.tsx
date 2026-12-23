@@ -1,4 +1,5 @@
 import { getFinanceSummary } from '@/src/server/finance/summary';
+import { getPipelineSummary } from '@/src/server/marketing/pipeline';
 import { getWorkspaceActivity } from '@/src/server/workspaces/activity';
 import {
   getCurrentWorkspaceContext,
@@ -28,9 +29,10 @@ async function UniverseContent() {
   // Read with the owner's own session: each card shows only what RLS lets
   // them see in that workspace.
   const ids = owned.map((m) => m.workspaceId);
-  const [activity, finance] = await Promise.all([
+  const [activity, finance, pipeline] = await Promise.all([
     getWorkspaceActivity(context.supabase, ids, { days: 7 }),
     getFinanceSummary(context.supabase, ids),
+    getPipelineSummary(context.supabase, ids),
   ]);
 
   return (
@@ -46,6 +48,7 @@ async function UniverseContent() {
             membership={membership}
             activity={activity.get(membership.workspaceId)}
             finance={finance.get(membership.workspaceId)}
+            pipeline={pipeline.get(membership.workspaceId)}
           />
         ))}
       </div>

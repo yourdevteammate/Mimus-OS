@@ -135,6 +135,7 @@ async function writeAsOwner(
     meetings: report.meetings,
     moreCallItems: report.moreCallItems,
     stripePulse: collected.stripePulse,
+    pipelinePulse: collected.pipelinePulse,
     mrr: collected.mrr,
     ignored: report.ignored,
   };

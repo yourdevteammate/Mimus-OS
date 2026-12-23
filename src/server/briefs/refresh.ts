@@ -7,7 +7,15 @@ import { sourceKey } from '@/src/server/briefs/sources';
 import type { BriefRun } from '@/src/server/briefs/types';
 
 // Slack arrives live, and Outlook has no poll: both are read as last synced.
-const POLLED = new Set<Provider>(['google', 'calendly', 'stripe', 'fireflies', 'granola']);
+const POLLED = new Set<Provider>([
+  'google',
+  'calendly',
+  'stripe',
+  'fireflies',
+  'granola',
+  // GHL's only other sync is daily: this keeps midday and evening digests current.
+  'gohighlevel',
+]);
 const READ = new Set<Provider>([...POLLED, 'microsoft', 'slack']);
 
 // Leaves most of the function's 300 seconds for reading and writing.

@@ -96,7 +96,9 @@ export function SourceList({
               href={
                 source.kind === 'accounting'
                   ? `/ground/invoice/${source.id}`
-                  : `/sources/${source.kind}/${source.id}`
+                  : source.kind === 'crm'
+                    ? `/ground/opportunity/${source.id}`
+                    : `/sources/${source.kind}/${source.id}`
               }
               onClick={onNavigate}
               className="flex items-baseline justify-between gap-3 rounded-md px-2 py-1 text-sm hover:bg-paper"

@@ -24,4 +24,5 @@ export const SOURCES = [
   source('fireflies', 'meetings'),
   source('granola', 'meetings'),
   source('stripe', 'payments', ['morning']),
+  source('gohighlevel', 'crm'),
 ];

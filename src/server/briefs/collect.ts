@@ -1,6 +1,7 @@
 import type { BriefRun, Candidate, Meeting, OpenItem } from '@/src/server/briefs/types';
 import { getTodayEvents, localDay, type TodayEvent } from '@/src/server/calendar/getTodayEvents';
 import { sourceKey } from '@/src/server/briefs/sources';
+import { pipelineMoney, STALLED_DAYS } from '@/src/server/marketing/pipeline';
 import type { WorkspaceContext } from '@/src/server/workspaces/getCurrentWorkspaceContext';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -35,6 +36,7 @@ export interface Collected {
   // What the model reads about each meeting's external attendees.
   meetingContext: Record<string, unknown[]>;
   stripePulse: string | null;
+  pipelinePulse: string | null;
   mrr: Record<string, number> | null;
   notes: string[];
 }
@@ -126,7 +128,7 @@ export async function collect(
   const tomorrow = await getTodayEvents(context, new Date(end + 12 * HOUR_MS), readIds);
   const meetings = await toMeetings(supabase, today.events, tomorrow.events);
 
-  const [emails, calls, slack, stripe, meetingContext] = await Promise.all([
+  const [emails, calls, slack, stripe, meetingContext, pipelinePulse] = await Promise.all([
     collectEmail(supabase, ofType('email'), states, openItems, {
       // Midday: only what came in today.
       since: new Date(
@@ -149,6 +151,13 @@ export async function collect(
       ? collectStripe(supabase, run, ofType('payments'), states, now)
       : { candidates: [], pulse: null, mrr: null },
     attendeeContext(supabase, accounts, [...today.events, ...tomorrow.events], now),
+    collectPipeline(
+      supabase,
+      ofType('crm'),
+      new Date(run.kind === 'morning' ? now.getTime() - DAY_MS : start),
+      run.kind === 'morning',
+      now,
+    ),
   ]);
 
   const candidates = [...emails, ...calls, ...slack, ...stripe.candidates];
@@ -166,6 +175,7 @@ export async function collect(
     meetings,
     meetingContext,
     stripePulse: stripe.pulse,
+    pipelinePulse,
     mrr: stripe.mrr,
     notes,
   };
@@ -551,6 +561,89 @@ async function collectStripe(
     failed.length ? `${failed.length} failed payments` : 'no failed payments',
   ].join('; ')}.`;
   return { candidates, pulse, mrr };
+}
+
+// One line on the owner's Go High Level pipelines: new leads, stage moves
+// and wins/losses since `since`, written by code (the model never sees it),
+// plus, for the morning brief, opportunities stalled for 14+ days.
+async function collectPipeline(
+  supabase: SupabaseClient,
+  accounts: Account[],
+  since: Date,
+  withStalled: boolean,
+  now: Date,
+): Promise<string | null> {
+  if (!accounts.length) return null;
+  const ids = accounts.map((account) => account.id);
+  const [{ data: pipelines }, { data: changes }, { data: stalled }] = await Promise.all([
+    supabase
+      .from('crm_pipelines')
+      .select('stages')
+      .in('connected_account_id', ids)
+      .returns<{ stages: { id: string; name: string }[] }[]>()
+      .throwOnError(),
+    supabase
+      .from('crm_stage_changes')
+      .select(
+        'from_stage_id, to_stage_id, from_status, to_status, opportunity:crm_opportunities(contact_name, name, monetary_value)',
+      )
+      .in('connected_account_id', ids)
+      .gte('changed_at', since.toISOString())
+      .order('changed_at')
+      .throwOnError(),
+    withStalled
+      ? supabase
+          .from('crm_opportunities')
+          .select('contact_name, name, stage_id, stage_changed_at')
+          .in('connected_account_id', ids)
+          .eq('status', 'open')
+          .lt('stage_changed_at', new Date(now.getTime() - STALLED_DAYS * DAY_MS).toISOString())
+          .order('stage_changed_at')
+          .limit(5)
+          .throwOnError()
+      : { data: [] },
+  ]);
+  const stageNames = new Map(
+    (pipelines ?? []).flatMap((p) => p.stages.map((stage) => [stage.id, stage.name] as const)),
+  );
+  const stageName = (id: string) => stageNames.get(id) ?? 'another stage';
+  type Opp = { contact_name: string | null; name: string | null; monetary_value?: number | null };
+  const who = (o: Opp | null) => o?.contact_name ?? o?.name ?? 'Unnamed contact';
+
+  const created: string[] = [];
+  const moved: string[] = [];
+  const won: string[] = [];
+  const lost: string[] = [];
+  for (const change of changes ?? []) {
+    const o = change.opportunity as unknown as Opp | null;
+    if (change.from_stage_id === null) created.push(who(o));
+    else if (change.to_status === 'won' && change.from_status !== 'won')
+      won.push(`${who(o)}, ${pipelineMoney.format(Number(o?.monetary_value ?? 0))}`);
+    else if (change.to_status === 'lost' && change.from_status !== 'lost') lost.push(who(o));
+    else if (change.to_stage_id !== change.from_stage_id)
+      moved.push(`${who(o)} → ${stageName(change.to_stage_id as string)}`);
+  }
+  const list = (names: string[]) =>
+    names.slice(0, 5).join(', ') + (names.length > 5 ? `, +${names.length - 5} more` : '');
+  const part = (items: string[], one: string, many: string) =>
+    items.length ? `${items.length} ${items.length === 1 ? one : many} (${list(items)})` : null;
+  const parts = [
+    part(created, 'new lead', 'new leads'),
+    part(moved, 'moved', 'moved'),
+    part(won, 'won', 'won'),
+    part(lost, 'lost', 'lost'),
+  ].filter(Boolean);
+  const stuck = (stalled ?? []).map(
+    (o) =>
+      `${who(o as Opp)} (${Math.floor((now.getTime() - Date.parse(o.stage_changed_at as string)) / DAY_MS)} days in ${stageName(o.stage_id as string)})`,
+  );
+  if (!parts.length && !stuck.length) return null;
+  return [
+    parts.length ? `Go High Level: ${parts.join('; ')}.` : 'Go High Level: no pipeline moves.',
+    stuck.length ? `Stalled ${STALLED_DAYS}+ days: ${stuck.join(', ')}.` : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 async function toMeetings(

@@ -74,6 +74,8 @@ export interface ReportContent {
   meetings: Meeting[];
   moreCallItems: number;
   stripePulse: string | null;
+  // Absent in reports written before Go High Level.
+  pipelinePulse?: string | null;
   mrr: Record<string, number> | null;
   ignored: string;
 }

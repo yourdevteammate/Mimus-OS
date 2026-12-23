@@ -1,4 +1,4 @@
-import { connectionIdentifier, connectionLabel } from '@/src/server/connectors/labels';
+import { connectionIdentifier, connectionLabel, syncedAgo } from '@/src/server/connectors/labels';
 import { describe, expect, it } from 'vitest';
 
 describe('connectionLabel', () => {
@@ -64,5 +64,29 @@ describe('connectionIdentifier', () => {
         provider_team_name: 'Acme Payments',
       }),
     ).toBe('Acme Payments');
+  });
+});
+
+describe('syncedAgo', () => {
+  const now = new Date('2026-01-02T12:00:00Z');
+  const account = (last_synced_at: string | null, backfill_completed_at: string | null) => ({
+    last_synced_at,
+    backfill_completed_at,
+  });
+
+  it('uses the later of the last sync and the import', () => {
+    expect(syncedAgo([account('2026-01-02T11:55:00Z', '2026-01-01T00:00:00Z')], now)).toBe(
+      'Last synced 5 minutes ago',
+    );
+    // Microsoft and Slack only record the import.
+    expect(syncedAgo([account(null, '2026-01-02T09:00:00Z')], now)).toBe('Last synced 3 hours ago');
+  });
+
+  it('shows the longest-waiting account, and an import still running first', () => {
+    const old = account('2025-12-31T12:00:00Z', '2025-12-01T00:00:00Z');
+    const fresh = account('2026-01-02T12:00:00Z', '2025-12-01T00:00:00Z');
+    expect(syncedAgo([fresh], now)).toBe('Last synced just now');
+    expect(syncedAgo([fresh, old], now)).toBe('Last synced 2 days ago');
+    expect(syncedAgo([fresh, account(null, null)], now)).toBe('First import in progress');
   });
 });

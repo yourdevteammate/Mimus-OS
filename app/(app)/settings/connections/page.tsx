@@ -4,7 +4,7 @@ import {
   isSlackConfigured,
   readWebhookSecret,
 } from '@/src/server/connectors/bootstrap';
-import { connectionIdentifier, connectionLabel } from '@/src/server/connectors/labels';
+import { connectionIdentifier, connectionLabel, syncedAgo } from '@/src/server/connectors/labels';
 import { canSendAndBook } from '@/src/server/connectors/writeScopes';
 import type { AccountType, Provider } from '@/src/server/connectors/types';
 import { getBaseUrl } from '@/src/server/http/getBaseUrl';
@@ -12,6 +12,7 @@ import { getCurrentWorkspaceContext } from '@/src/server/workspaces/getCurrentWo
 import Link from 'next/link';
 import { connection } from 'next/server';
 import { Suspense, type ReactNode } from 'react';
+import { ConnectorLogo } from '@/components/brand/connector-logo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -23,7 +24,12 @@ import {
   disconnectAccount,
 } from './actions';
 import { KeyForm } from './key-form';
+import { SyncButton } from './sync-button';
 import { VisibilitySelect } from './visibility-select';
+
+// Imports started by this page's actions run in after(), inside this limit;
+// see google/callback/route.ts.
+export const maxDuration = 300;
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -39,6 +45,8 @@ interface AccountRow {
   scheduling_url: string | null;
   visibility: 'private' | 'team' | 'company';
   status: 'connected' | 'needs_reauth';
+  last_synced_at: string | null;
+  backfill_completed_at: string | null;
   // Mirror update_connected_accounts (migration 0005): the connector or the
   // workspace Owner may change or disconnect an account, and only Owners
   // and Managers may widen it above Private. RLS still enforces both.
@@ -93,7 +101,128 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 const linkButton =
-  'inline-flex rounded-md bg-ink px-4 py-2 text-sm font-medium text-ink-foreground transition-colors hover:bg-ink/90';
+  'inline-flex min-h-11 cursor-pointer items-center rounded-md bg-ink px-4 py-2 text-sm font-medium text-ink-foreground transition-colors hover:bg-ink/90';
+const textLink = 'text-sm font-medium text-accent-strong hover:text-accent';
+
+interface Tile {
+  provider: Provider;
+  name: string;
+  description: ReactNode;
+  // What the Connect and Add another links call one account.
+  account?: string;
+  // For providers whose sign-in is hidden until the operator sets it up.
+  operatorNote?: string;
+  // Added to "<name> is connected." after a successful connection.
+  connectedNote?: string;
+  keyForm?: ReactNode;
+}
+
+const TILES: Tile[] = [
+  {
+    provider: 'google',
+    name: 'Gmail & Google Calendar',
+    description: (
+      <>
+        Your inbox and calendar, read-only. You can separately allow Mimus to send scheduling
+        replies and book meetings. Our{' '}
+        <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">
+          Privacy Policy
+        </Link>{' '}
+        explains how Mimus uses Google data.
+      </>
+    ),
+    account: 'Google account',
+    operatorNote:
+      "Google connection isn't set up on this deployment yet. The operator needs to set the GOOGLE_OAUTH_* environment variables.",
+  },
+  {
+    provider: 'microsoft',
+    name: 'Microsoft Outlook',
+    account: 'Microsoft account',
+    description:
+      'Your Outlook mail and calendar, read-only. You can separately allow Mimus to send scheduling replies and book meetings.',
+  },
+  {
+    provider: 'slack',
+    name: 'Slack',
+    description: "The channels you're in, read-only. No DMs.",
+    account: 'Slack workspace',
+    operatorNote:
+      "Slack connection isn't set up on this deployment yet. The operator needs to set the SLACK_* environment variables.",
+  },
+  {
+    provider: 'calendly',
+    name: 'Calendly',
+    description: 'Your booked meetings and your scheduling link.',
+  },
+  {
+    provider: 'quickbooks',
+    name: 'QuickBooks',
+    description: 'Your company’s accounting data, for Canopy → Finance.',
+  },
+  {
+    provider: 'stripe',
+    name: 'Stripe',
+    description: 'Your payments, invoices and subscriptions, for Sky and Canopy → Finance.',
+    keyForm: (
+      <KeyForm
+        action={connectStripeWithKey}
+        title="Connect Stripe with an API key"
+        help="In Stripe, open Developers → API keys → Create restricted key, and give it Read access to Balance, Charges, Customers, Invoices, Subscriptions, Payouts and Events."
+        placeholder="rk_live_…"
+      />
+    ),
+  },
+  {
+    provider: 'gohighlevel',
+    name: 'Go High Level',
+    description: 'Your pipelines and the contacts on them, for Canopy → Marketing.',
+    keyForm: (
+      <KeyForm
+        action={connectGoHighLevelWithKey}
+        title="Connect Go High Level pipelines"
+        help="In your GHL sub-account, open Settings → Private Integrations → Create, and tick only opportunities.readonly, contacts.readonly and locations.readonly. Mimus reads your pipelines and the contacts on them; it never changes anything in GHL."
+        placeholder="Private Integration token (pit-…)"
+        extraField={{
+          name: 'locationId',
+          label:
+            'Location ID (Settings → Business Profile, or the id after /location/ in the GHL address bar)',
+          placeholder: 've9EPM428h8vShlRW1KT',
+        }}
+      />
+    ),
+  },
+  {
+    provider: 'fireflies',
+    name: 'Fireflies',
+    description:
+      'Meetings from the last 90 days, with summaries, action items and transcripts. New ones arrive once a day, or within minutes with an API key.',
+    connectedNote:
+      'If you used an API key, open Manage → Set up instant import to get new meetings within minutes.',
+    keyForm: (
+      <KeyForm
+        action={connectFirefliesWithKey}
+        title="Connect Fireflies meeting notes"
+        help="In Fireflies, open Integrations → Fireflies API and copy your API key. Mimus imports your meetings from the last 90 days: summaries, action items and transcripts."
+        placeholder="Fireflies API key"
+      />
+    ),
+  },
+  {
+    provider: 'granola',
+    name: 'Granola',
+    description:
+      'Meeting notes from the last 90 days. New ones arrive once a day, or right away with an API key. The free plan shares only the last 30 days, without transcripts.',
+    keyForm: (
+      <KeyForm
+        action={connectGranolaWithKey}
+        title="Connect Granola meeting notes"
+        help="Needs a Granola Business or Enterprise plan. In Granola, open Settings → Connect → API keys and create a personal key. Mimus imports your notes from the last 90 days, and new notes as they’re written."
+        placeholder="grn_…"
+      />
+    ),
+  },
+];
 
 export default function ConnectionsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -121,13 +250,13 @@ async function ConnectionsList({ searchParams }: { searchParams: SearchParams })
   }
 
   const { supabase, workspaceId, userId, role } = context;
-  const { error: errorParam } = await searchParams;
+  const { error: errorParam, connected: connectedParam } = await searchParams;
   const errorCode = typeof errorParam === 'string' ? errorParam : null;
 
   const { data } = await supabase
     .from('connected_accounts')
     .select(
-      'id, provider, account_type, owner_user_id, scopes, external_account_id, provider_team_name, provider_team_domain, scheduling_url, visibility, status',
+      'id, provider, account_type, owner_user_id, scopes, external_account_id, provider_team_name, provider_team_domain, scheduling_url, visibility, status, last_synced_at, backfill_completed_at',
     )
     .eq('workspace_id', workspaceId)
     .in('status', ['connected', 'needs_reauth'])
@@ -139,10 +268,16 @@ async function ConnectionsList({ searchParams }: { searchParams: SearchParams })
     },
   );
 
-  const byProvider = (provider: Provider) =>
-    accounts.filter((account) => account.provider === provider);
-  const otherAccounts = accounts.filter(
-    (account) => account.provider !== 'google' && account.provider !== 'slack',
+  // Only for an account that is really there, so a link can't fake it.
+  const connectedTile = TILES.find(
+    ({ provider }) =>
+      provider === connectedParam &&
+      accounts.some(
+        (account) =>
+          account.provider === provider &&
+          account.owner_user_id === userId &&
+          account.status === 'connected',
+      ),
   );
 
   return (
@@ -162,125 +297,51 @@ async function ConnectionsList({ searchParams }: { searchParams: SearchParams })
         </p>
       )}
 
-      <GoogleCard
-        accounts={byProvider('google')}
-        configured={isGoogleConfigured()}
-        userId={userId}
-      />
-      <SlackCard accounts={byProvider('slack')} configured={isSlackConfigured()} />
+      {connectedTile && !errorCode && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-accent-soft px-4 py-3 text-sm text-ink"
+        >
+          <p>
+            <span className="font-medium">{connectedTile.name} is connected.</span> New data shows
+            up within a few minutes. {connectedTile.connectedNote}
+          </p>
+          <Link href="/settings/connections" className="font-medium underline underline-offset-2">
+            Dismiss
+          </Link>
+        </div>
+      )}
 
-      <Card>
-        <h2 className="mb-4 text-lg font-semibold text-ink">Other connectors</h2>
-        {otherAccounts.length > 0 && (
-          <ul className="mb-6 flex flex-col divide-y divide-line-muted">
-            {otherAccounts.map((account) => (
-              <AccountItem
-                key={account.id}
-                account={account}
-                showIdentifier
-                setup={
-                  account.provider === 'fireflies' && account.owner_user_id === userId ? (
-                    <FirefliesWebhookSetup accountId={account.id} />
-                  ) : null
-                }
-                sendAndBook={
-                  account.provider === 'microsoft' &&
-                  account.account_type === 'email' &&
-                  account.owner_user_id === userId ? (
-                    <SendAndBook provider="microsoft" rows={[account]} />
-                  ) : null
-                }
-              />
-            ))}
-          </ul>
-        )}
-        <div className="flex flex-wrap gap-3">
-          <Link href="/api/connectors/microsoft/start" className={linkButton}>
-            Connect Microsoft
-          </Link>
-          <Link href="/api/connectors/calendly/start" className={linkButton}>
-            Connect Calendly
-          </Link>
-          <Link href="/api/connectors/quickbooks/start" className={linkButton}>
-            Connect QuickBooks
-          </Link>
-          <Link href="/api/connectors/stripe/start" className={linkButton}>
-            Connect Stripe
-          </Link>
-          {isMcpOAuthConfigured('fireflies') && (
-            <Link href="/api/connectors/fireflies/start" className={linkButton}>
-              Connect Fireflies
-            </Link>
-          )}
-          {isMcpOAuthConfigured('granola') && (
-            <Link href="/api/connectors/granola/start" className={linkButton}>
-              Connect Granola
-            </Link>
-          )}
-        </div>
-        <p className="mt-3 max-w-2xl text-sm text-ink-muted">
-          Fireflies and Granola: sign in to import your meetings from the last 90 days, with
-          summaries, action items and transcripts. New meetings arrive once a day. Granola’s free
-          plan shares only the last 30 days, without transcripts.
-        </p>
-        <div className="mt-6 flex flex-col gap-6">
-          <KeyForm
-            action={connectStripeWithKey}
-            title="Connect Stripe with an API key"
-            help="In Stripe, open Developers → API keys → Create restricted key, and give it Read access to Balance, Charges, Customers, Invoices, Subscriptions, Payouts and Events."
-            placeholder="rk_live_…"
-            connectedNote="Connected. Your Stripe data is importing and shows on Sky and Canopy → Finance in a minute."
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {TILES.map((tile) => (
+          <ConnectorTile
+            key={tile.provider}
+            tile={tile}
+            accounts={accounts.filter((account) => account.provider === tile.provider)}
+            userId={userId}
           />
-          <KeyForm
-            action={connectGoHighLevelWithKey}
-            title="Connect Go High Level pipelines"
-            help="In your GHL sub-account, open Settings → Private Integrations → Create, and tick only opportunities.readonly, contacts.readonly and locations.readonly. Mimus reads your pipelines and the contacts on them; it never changes anything in GHL."
-            placeholder="Private Integration token (pit-…)"
-            extraField={{
-              name: 'locationId',
-              label:
-                'Location ID (Settings → Business Profile, or the id after /location/ in the GHL address bar)',
-              placeholder: 've9EPM428h8vShlRW1KT',
-            }}
-            connectedNote="Connected. Your pipelines are importing and show on Canopy → Marketing in a minute."
-          />
-          <details className="text-sm text-ink-muted">
-            <summary className="cursor-pointer font-medium text-accent-strong hover:text-accent">
-              Use a Fireflies or Granola API key instead
-            </summary>
-            <p className="mt-2 max-w-2xl">
-              A key also brings new meetings in within minutes: Granola’s right away, Fireflies’
-              once you set up instant import on the connection.
-            </p>
-            <div className="mt-4 flex flex-col gap-6">
-              <KeyForm
-                action={connectFirefliesWithKey}
-                title="Connect Fireflies meeting notes"
-                help="In Fireflies, open Integrations → Fireflies API and copy your API key. Mimus imports your meetings from the last 90 days: summaries, action items and transcripts."
-                placeholder="Fireflies API key"
-                connectedNote="Connected. Your meetings are importing. To get new meetings within minutes, open “Set up instant import” on the Fireflies connection above."
-              />
-              <KeyForm
-                action={connectGranolaWithKey}
-                title="Connect Granola meeting notes"
-                help="Needs a Granola Business or Enterprise plan. In Granola, open Settings → Connect → API keys and create a personal key. Mimus imports your notes from the last 90 days, and new notes as they’re written."
-                placeholder="grn_…"
-                connectedNote="Connected. Your Granola notes are importing and Sky can search them in a few minutes."
-              />
-            </div>
-          </details>
-        </div>
-      </Card>
+        ))}
+      </div>
     </div>
   );
 }
 
-interface ConnectionGroup {
-  key: string;
-  heading: string;
-  subheading?: string | null;
-  rows: AccountRow[];
-  action?: ReactNode;
+// Whether signing in can work here. Microsoft, Calendly, QuickBooks and
+// Stripe always offer it: their start routes explain missing credentials.
+function canSignIn(provider: Provider): boolean {
+  switch (provider) {
+    case 'google':
+      return isGoogleConfigured();
+    case 'slack':
+      return isSlackConfigured();
+    case 'fireflies':
+    case 'granola':
+      return isMcpOAuthConfigured(provider);
+    case 'gohighlevel':
+      return false;
+    default:
+      return true;
+  }
 }
 
 // Sending scheduling replies and booking meetings need permissions a
@@ -293,183 +354,196 @@ function SendAndBook({ provider, rows }: { provider: 'google' | 'microsoft'; row
   }
   const params = new URLSearchParams({ access: 'write', account: address });
   return (
-    <Link
-      href={`/api/connectors/${provider}/start?${params}`}
-      className="text-sm font-medium text-accent-strong hover:text-accent"
-    >
+    <Link href={`/api/connectors/${provider}/start?${params}`} className={textLink}>
       Allow sending and booking
     </Link>
   );
 }
 
-// The shared MCP-style connector card: one group per connected account
-// (Google address or Slack workspace), each with its own Reconnect link
-// when needed, then a Connect / Add another button -- or a note for the
-// operator when this deployment has no app credentials for the provider.
-function ConnectorCard({
-  title,
-  description,
-  groups,
-  startHref,
-  configured,
-  connectLabel,
-  addAnotherLabel,
-  notConfiguredNote,
-}: {
-  title: string;
-  description: ReactNode;
-  groups: ConnectionGroup[];
-  startHref: string;
-  configured: boolean;
-  connectLabel: string;
-  addAnotherLabel: string;
-  notConfiguredNote: ReactNode;
-}) {
-  return (
-    <Card>
-      <h2 className="text-lg font-semibold text-ink">{title}</h2>
-      <p className="mt-1 mb-4 text-sm text-ink-muted">{description}</p>
-
-      {groups.length > 0 && (
-        <div className="mb-6 flex flex-col gap-4">
-          {groups.map((group) => (
-            <div
-              key={group.key}
-              role="group"
-              aria-label={group.heading}
-              className="rounded-md border border-line-muted p-4"
-            >
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <div className="flex min-w-0 flex-col">
-                  <span className="text-sm font-medium break-all text-ink">{group.heading}</span>
-                  {group.subheading && (
-                    <span className="text-sm break-all text-ink-muted">{group.subheading}</span>
-                  )}
-                </div>
-                {group.rows.some((row) => row.status === 'needs_reauth') && configured ? (
-                  <Link
-                    href={startHref}
-                    className="text-sm font-medium text-accent-strong hover:text-accent"
-                  >
-                    Reconnect
-                  </Link>
-                ) : (
-                  configured && group.action
-                )}
-              </div>
-              <ul className="flex flex-col divide-y divide-line-muted">
-                {group.rows.map((account) => (
-                  <AccountItem key={account.id} account={account} />
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {configured ? (
-        <Link href={startHref} className={linkButton}>
-          {groups.length > 0 ? addAnotherLabel : connectLabel}
-        </Link>
-      ) : (
-        <p className="text-sm text-ink-muted">{notConfiguredNote}</p>
-      )}
-    </Card>
-  );
-}
-
-// One Google grant connects both Gmail and Calendar for one address, so
-// accounts are grouped by address, each listing its two rows.
-function GoogleCard({
+// One connector. The user's own accounts decide its state: a teammate's
+// shared account must not stop them connecting theirs.
+function ConnectorTile({
+  tile,
   accounts,
-  configured,
   userId,
 }: {
+  tile: Tile;
   accounts: AccountRow[];
-  configured: boolean;
   userId: string;
 }) {
-  const byAddress = new Map<string, AccountRow[]>();
-  for (const account of accounts) {
-    const address = account.external_account_id ?? 'Google account';
-    byAddress.set(address, [...(byAddress.get(address) ?? []), account]);
+  const { provider, name, keyForm } = tile;
+  const own = accounts.filter((account) => account.owner_user_id === userId);
+  const working = own.filter((account) => account.status === 'connected');
+  const needsReauth = working.length < own.length;
+  const connected = own.length > 0 && !needsReauth;
+  const signIn = canSignIn(provider);
+  const startHref = `/api/connectors/${provider}/start`;
+  const headingId = `connector-${provider}`;
+  const ownGroups = groupAccounts(own).length;
+
+  const keySection = keyForm && (
+    <details className="w-full">
+      <summary className={signIn || connected ? `w-fit cursor-pointer ${textLink}` : linkButton}>
+        {connected ? 'Add another with an API key' : 'Connect with an API key'}
+      </summary>
+      {keyForm}
+    </details>
+  );
+
+  let badge = <Badge className="normal-case!">Not connected</Badge>;
+  if (needsReauth) {
+    badge = (
+      <Badge variant="danger-soft" className="normal-case!">
+        Needs reconnect
+      </Badge>
+    );
+  } else if (connected) {
+    badge = (
+      <Badge variant="accent-soft" className="normal-case!">
+        {ownGroups > 1 ? `Connected · ${ownGroups} accounts` : 'Connected'}
+      </Badge>
+    );
+  } else if (accounts.length > 0) {
+    badge = <Badge className="normal-case!">Connected by a teammate</Badge>;
+  } else if (!signIn && !keyForm) {
+    badge = <Badge className="normal-case!">Not available</Badge>;
   }
 
   return (
-    <ConnectorCard
-      title="Gmail & Google Calendar"
-      description={
-        <>
-          Connect a Google account to give Mimus read-only access to its inbox and calendar. You can
-          connect more than one, and separately allow Mimus to send scheduling replies and book
-          meetings from one. Our{' '}
-          <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">
-            Privacy Policy
-          </Link>{' '}
-          explains how Mimus uses Google data.
-        </>
-      }
-      groups={[...byAddress].map(([address, rows]) => ({
-        key: address,
-        heading: address,
-        rows,
-        action: rows.every((row) => row.owner_user_id === userId) ? (
-          <SendAndBook provider="google" rows={rows} />
-        ) : null,
-      }))}
-      startHref="/api/connectors/google/start"
-      configured={configured}
-      connectLabel="Connect Google account"
-      addAnotherLabel="Add another Google account"
-      notConfiguredNote={
-        <>
-          Google connection isn&apos;t set up on this deployment yet. The operator needs to set the
-          GOOGLE_OAUTH_* environment variables.
-        </>
-      }
-    />
+    <section
+      aria-labelledby={headingId}
+      className="flex min-w-0 flex-col gap-4 rounded-card border border-line-muted bg-paper-raised p-5 text-ink has-[details[open]]:col-span-full"
+    >
+      <div className="flex items-start gap-3">
+        <ConnectorLogo provider={provider} />
+        <div className="flex min-w-0 flex-col items-start gap-1.5">
+          <h2 id={headingId} className="text-base font-semibold text-ink">
+            {name}
+          </h2>
+          {badge}
+        </div>
+      </div>
+      <p className="text-sm text-ink-muted">{tile.description}</p>
+
+      <div className="mt-auto flex flex-col gap-3">
+        {working.length > 0 && <p className="text-xs text-ink-muted">{syncedAgo(working)}</p>}
+        <div className="flex flex-wrap items-center gap-3">
+          {connected && (
+            <Button disabled className="min-h-11 cursor-not-allowed">
+              Connected
+            </Button>
+          )}
+          {!connected && signIn && (
+            <Link href={startHref} prefetch={false} className={linkButton}>
+              {needsReauth ? 'Reconnect' : 'Connect'} {tile.account ?? name}
+            </Link>
+          )}
+          {!connected && keySection}
+          {!connected && !signIn && !keyForm && (
+            <p className="text-sm text-ink-muted">{tile.operatorNote}</p>
+          )}
+          {working.length > 0 && <SyncButton provider={provider} name={name} />}
+        </div>
+
+        {accounts.length > 0 && (
+          <details className="border-t border-line-muted pt-3">
+            <summary className={`w-fit cursor-pointer ${textLink}`}>Manage</summary>
+            <div className="mt-3 flex flex-col gap-4">
+              {groupAccounts(accounts).map((group) => (
+                <AccountGroup key={group.key} group={group} userId={userId} />
+              ))}
+              {own.length > 0 && signIn && (
+                <Link href={startHref} prefetch={false} className={`w-fit ${textLink}`}>
+                  Add another {tile.account ?? `${name} account`}
+                </Link>
+              )}
+              {connected && keySection}
+            </div>
+          </details>
+        )}
+      </div>
+    </section>
   );
 }
 
-// One Slack grant is one row, so each connected Slack workspace is its
-// own group, named after the workspace.
-function SlackCard({ accounts, configured }: { accounts: AccountRow[]; configured: boolean }) {
+interface ConnectionGroup {
+  key: string;
+  heading: string;
+  subheading?: string | null;
+  rows: AccountRow[];
+}
+
+// One Google or Microsoft grant connects both mail and calendar for one
+// address, so those rows are grouped by address. Every other grant is one
+// row, named after its workspace or business.
+function groupAccounts(accounts: AccountRow[]): ConnectionGroup[] {
+  const groups = new Map<string, ConnectionGroup>();
+  for (const account of accounts) {
+    const byAddress = account.provider === 'google' || account.provider === 'microsoft';
+    const key = (byAddress && account.external_account_id) || account.id;
+    const group = groups.get(key);
+    if (group) {
+      group.rows.push(account);
+      continue;
+    }
+    groups.set(key, {
+      key,
+      heading:
+        account.provider === 'slack'
+          ? (account.provider_team_name ?? 'Slack workspace')
+          : (connectionIdentifier(account) ??
+            connectionLabel(account.provider, account.account_type)),
+      subheading: account.provider === 'slack' ? account.provider_team_domain : null,
+      rows: [account],
+    });
+  }
+  return [...groups.values()];
+}
+
+function AccountGroup({ group, userId }: { group: ConnectionGroup; userId: string }) {
+  const { rows } = group;
+  const { provider } = rows[0];
+  const isOwn = rows.every((row) => row.owner_user_id === userId);
+  // Microsoft's permissions are recorded on its mail row.
+  const writeRows =
+    provider === 'microsoft' ? rows.filter((row) => row.account_type === 'email') : rows;
   return (
-    <ConnectorCard
-      title="Slack"
-      description="Connect a Slack workspace to give Mimus read-only access to the channels you're in. No DMs. You can connect more than one."
-      groups={accounts.map((account) => ({
-        key: account.id,
-        heading: account.provider_team_name ?? 'Slack workspace',
-        subheading: account.provider_team_domain,
-        rows: [account],
-      }))}
-      startHref="/api/connectors/slack/start"
-      configured={configured}
-      connectLabel="Connect Slack workspace"
-      addAnotherLabel="Add another Slack workspace"
-      notConfiguredNote={
-        <>
-          Slack connection isn&apos;t set up on this deployment yet. The operator needs to set the
-          SLACK_* environment variables.
-        </>
-      }
-    />
+    <div
+      role="group"
+      aria-label={group.heading}
+      className="rounded-md border border-line-muted p-4"
+    >
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-col">
+          <span className="text-sm font-medium break-all text-ink">{group.heading}</span>
+          {group.subheading && (
+            <span className="text-sm break-all text-ink-muted">{group.subheading}</span>
+          )}
+        </div>
+        {(provider === 'google' || provider === 'microsoft') &&
+          isOwn &&
+          writeRows.length > 0 &&
+          rows.every((row) => row.status === 'connected') &&
+          canSignIn(provider) && <SendAndBook provider={provider} rows={writeRows} />}
+      </div>
+      <ul className="flex flex-col divide-y divide-line-muted">
+        {rows.map((account) => (
+          <AccountItem
+            key={account.id}
+            account={account}
+            setup={
+              provider === 'fireflies' && isOwn ? (
+                <FirefliesWebhookSetup accountId={account.id} />
+              ) : null
+            }
+          />
+        ))}
+      </ul>
+    </div>
   );
 }
 
-function AccountItem({
-  account,
-  showIdentifier = false,
-  sendAndBook,
-  setup,
-}: {
-  account: AccountRow;
-  showIdentifier?: boolean;
-  sendAndBook?: ReactNode;
-  setup?: ReactNode;
-}) {
-  const identifier = showIdentifier ? connectionIdentifier(account) : null;
+function AccountItem({ account, setup }: { account: AccountRow; setup?: ReactNode }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
       <div className="flex min-w-0 flex-col">
@@ -479,7 +553,6 @@ function AccountItem({
             <Badge variant="danger-soft">Needs reconnect</Badge>
           )}
         </span>
-        {identifier && <span className="text-sm break-all text-ink-muted">{identifier}</span>}
         {account.provider === 'stripe' && account.canEdit && (
           // Stripe Apps have no revoke API, so disconnecting here can't end access there.
           <span className="text-xs text-ink-faint">
@@ -499,7 +572,6 @@ function AccountItem({
         {setup}
       </div>
       <div className="flex items-center gap-3">
-        {sendAndBook}
         {account.canEdit ? (
           <>
             <VisibilitySelect

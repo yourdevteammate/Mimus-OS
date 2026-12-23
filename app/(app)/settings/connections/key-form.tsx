@@ -11,24 +11,21 @@ export function KeyForm({
   title,
   help,
   placeholder,
-  connectedNote,
   extraField,
 }: {
   action: (previous: KeyFormState, formData: FormData) => Promise<KeyFormState>;
   title: string;
   help: ReactNode;
   placeholder: string;
-  connectedNote: string;
   // A second value the key needs, such as GHL's Location ID.
   extraField?: { name: string; label: string; placeholder: string };
 }) {
   const [state, formAction, pending] = useActionState<KeyFormState, FormData>(action, {
     error: null,
-    connected: false,
   });
 
   return (
-    <form action={formAction} className="flex flex-col gap-2 border-t border-line-muted pt-4">
+    <form action={formAction} className="mt-3 flex flex-col gap-2">
       <label className="flex flex-col gap-1 text-sm font-medium text-ink">
         {title}
         <span className="text-xs font-normal text-ink-muted">{help}</span>
@@ -55,7 +52,7 @@ export function KeyForm({
         </label>
       )}
       <div>
-        <Button type="submit" size="sm" disabled={pending}>
+        <Button type="submit" className="min-h-11" disabled={pending}>
           {pending ? 'Connecting…' : 'Connect with key'}
         </Button>
       </div>
@@ -64,7 +61,6 @@ export function KeyForm({
           {state.error}
         </p>
       )}
-      {state.connected && !pending && <p className="text-sm text-ink-muted">{connectedNote}</p>}
     </form>
   );
 }

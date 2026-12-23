@@ -115,5 +115,5 @@ export async function finishMeetingNotesOAuth(
         .catch((err) => console.error(`${provider} import failed for account ${row.id}`, err)),
     );
   }
-  redirect('/settings/connections');
+  redirect(`/settings/connections?connected=${provider}`);
 }

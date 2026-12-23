@@ -1,6 +1,6 @@
 'use server';
 
-import { assertWorkspaceWritable } from '@/src/server/billing/killSwitch';
+import { assertWorkspaceWritable, isWorkspaceReadOnly } from '@/src/server/billing/killSwitch';
 import {
   completeFirefliesKeyConnection,
   completeGranolaKeyConnection,
@@ -9,10 +9,12 @@ import {
   getConnector,
   registerGranolaWebhook,
 } from '@/src/server/connectors/bootstrap';
+import { claimAccountsToSync, syncAccount } from '@/src/server/connectors/syncNow';
 import type { ConnectedAccountRow, Provider } from '@/src/server/connectors/types';
 import { getBaseUrl } from '@/src/server/http/getBaseUrl';
 import { getCurrentWorkspaceContext } from '@/src/server/workspaces/getCurrentWorkspaceContext';
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 
 async function requireContext() {
@@ -75,7 +77,29 @@ export async function disconnectAccount(connectedAccountId: string) {
   revalidatePath('/settings/connections');
 }
 
-export type KeyFormState = { error: string | null; connected: boolean };
+export type SyncState = { message: string | null; error: string | null };
+
+// The sync runs after the response: an import can take minutes. Only the
+// caller's own accounts are claimed, so an unknown provider matches none.
+export async function syncProvider(provider: Provider): Promise<SyncState> {
+  const { workspaceId, userId } = await requireContext();
+  if (await isWorkspaceReadOnly(workspaceId)) {
+    return {
+      message: null,
+      error: 'This workspace is read-only until billing is fixed, so nothing new can be synced.',
+    };
+  }
+  const accounts = await claimAccountsToSync({ workspaceId, userId, provider });
+  if (accounts.length === 0) {
+    return { message: 'Synced recently. Try again in a few minutes.', error: null };
+  }
+  for (const account of accounts) {
+    after(() => syncAccount(provider, account));
+  }
+  return { message: 'Sync started. New data shows up within a few minutes.', error: null };
+}
+
+export type KeyFormState = { error: string | null };
 
 // Connects an account from an API key the user pastes (Stripe without the
 // Stripe App; Fireflies and Granola always). The import runs after the
@@ -99,10 +123,7 @@ async function connectWithKey(
   try {
     rows = await complete({ workspaceId, userId, apiKey: String(formData.get('apiKey') ?? '') });
   } catch (err) {
-    return {
-      error: err instanceof Error ? err.message : `Could not connect ${label}.`,
-      connected: false,
-    };
+    return { error: err instanceof Error ? err.message : `Could not connect ${label}.` };
   }
   for (const row of rows) {
     after(async () => {
@@ -116,7 +137,7 @@ async function connectWithKey(
     });
   }
   revalidatePath('/settings/connections');
-  return { error: null, connected: true };
+  redirect(`/settings/connections?connected=${provider}`);
 }
 
 export async function connectStripeWithKey(

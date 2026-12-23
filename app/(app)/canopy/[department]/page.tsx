@@ -4,7 +4,7 @@ import { getStripeSummary } from '@/src/server/finance/stripe';
 import { getPipelineBoards, getPipelineSummary } from '@/src/server/marketing/pipeline';
 import { showsDemoData } from '@/src/server/workspaces/demoData';
 import { getCurrentWorkspaceContext } from '@/src/server/workspaces/getCurrentWorkspaceContext';
-import { getDealsForDepartment, type DepartmentSlug } from '@/src/mock';
+import { DEPARTMENTS, getDealsForDepartment, type DepartmentSlug } from '@/src/mock';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
@@ -48,6 +48,20 @@ async function CanopyDepartmentContent({
   if (!department) {
     if (!departments.length) notFound();
     redirect(`/canopy/${departments[0].slug}`);
+  }
+
+  // No connector or sample data fills a department the owner added.
+  if (!DEPARTMENTS.some((d) => d.slug === department.slug)) {
+    return (
+      <div className="flex flex-col gap-8">
+        <DepartmentPills departments={departments} activeSlug={department.slug} />
+        <EmptyStateCard
+          title={`Nothing feeds ${department.name} yet`}
+          body="Mimus has no data source for departments you add yourself yet."
+          action={null}
+        />
+      </div>
+    );
   }
 
   // Real books beat sample data once the user can see a QuickBooks or Stripe connection.
